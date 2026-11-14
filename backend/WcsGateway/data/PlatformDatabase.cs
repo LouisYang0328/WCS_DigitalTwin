@@ -82,9 +82,9 @@ public sealed class PlatformDatabase
     {
         var roles = new[]
         {
-            (PlatformRoles.SuperAdmin, "超级管理员", new[] { "view:twin", "view:dashboard", "manage:connections", "manage:dashboard", "manage:users" }),
-            (PlatformRoles.Engineer, "运维工程师", new[] { "view:twin", "view:dashboard", "manage:connections", "manage:dashboard" }),
-            (PlatformRoles.Viewer, "客户视图", new[] { "view:twin", "view:dashboard" })
+            (PlatformRoles.SuperAdmin, "超级管理员", PermissionCatalog.SuperAdminPermissions),
+            (PlatformRoles.Engineer, "运维工程师", PermissionCatalog.EngineerPermissions),
+            (PlatformRoles.Viewer, "客户视图", PermissionCatalog.ViewerPermissions)
         };
         foreach (var (id, label, permissions) in roles)
         {

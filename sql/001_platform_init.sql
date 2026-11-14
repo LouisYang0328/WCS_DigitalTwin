@@ -68,9 +68,11 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   INDEX ix_audit_logs_time (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 权限目录以后端 PermissionCatalog 为唯一来源,这里保持同一份种子。
+-- dev:* 权限仅在 Platform:Mode=Workbench(开发本机)下由端点门禁实际放行。
 INSERT INTO roles (id, label, permissions, created_at, updated_at) VALUES
-('super_admin', '超级管理员', '["view:twin","view:dashboard","manage:connections","manage:dashboard","manage:users"]', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
-('engineer', '运维工程师', '["view:twin","view:dashboard","manage:connections","manage:dashboard"]', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+('super_admin', '超级管理员', '["view:twin","view:dashboard","diagnostics:read","ops:connect","manage:connections","manage:dashboard","dev:simulator","dev:rawbytes","dev:profiles","dev:config-io","manage:users"]', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+('engineer', '运维工程师', '["view:twin","view:dashboard","diagnostics:read","ops:connect","manage:connections","manage:dashboard","dev:simulator","dev:rawbytes","dev:profiles","dev:config-io"]', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
 ('viewer', '客户视图', '["view:twin","view:dashboard"]', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
 ON DUPLICATE KEY UPDATE label = VALUES(label), permissions = VALUES(permissions), updated_at = VALUES(updated_at);
 

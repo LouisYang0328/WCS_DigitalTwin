@@ -1,3 +1,4 @@
+using WcsGateway.Data;
 using WcsGateway.S7;
 using WcsGateway.S7.Profiles;
 using WcsGateway.S7.Protocols;
@@ -8,31 +9,20 @@ public static class S7Endpoints
 {
     public static IEndpointRouteBuilder MapS7Endpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/s7").RequireAuthorization(WcsGateway.Data.PlatformPolicies.Engineer);
-        group.MapGet("/protocols", () => Results.Ok(DeviceProtocols.All));
-        group.MapGet("/profiles", (S7ProfileRegistry profiles) => Results.Ok(profiles.List()));
-        group.MapGet("/profiles/{id}", (string id, S7ProfileRegistry profiles) =>
+        // 只读诊断:协议目录、点位模板、连接状态与点位值。运维和生产排障可用。
+        var diagnostics = endpoints.MapGroup("/api/s7").RequireAuthorization(PlatformPolicies.Diagnostics);
+        diagnostics.MapGet("/protocols", () => Results.Ok(DeviceProtocols.All));
+        diagnostics.MapGet("/profiles", (S7ProfileRegistry profiles) => Results.Ok(profiles.List()));
+        diagnostics.MapGet("/profiles/{id}", (string id, S7ProfileRegistry profiles) =>
             profiles.Get(id) is { } profile ? Results.Ok(profile) : Missing("点位模板不存在。"));
 
-        group.MapGet("/devices", (S7ConnectionManager manager) => Results.Ok(manager.List()));
-        group.MapGet("/devices/{id}", (string id, S7ConnectionManager manager) =>
-            manager.Get(id) is { } connection ? Results.Ok(connection) : Missing());
-        group.MapPost("/devices", async (ConnectionRequest request, S7ConnectionManager manager) =>
-        {
-            var connection = await manager.CreateAsync(request);
-            return Results.Accepted($"/api/s7/devices/{connection.Id}", connection);
-        });
-        group.MapPut("/devices/{id}", async (string id, ConnectionRequest request, S7ConnectionManager manager) =>
-            await manager.UpdateAsync(id, request) is { } connection ? Results.Ok(connection) : Missing());
-        group.MapPost("/devices/{id}/connect", async (string id, S7ConnectionManager manager) =>
-            await manager.ConnectAsync(id) is { } connection ? Results.Ok(connection) : Missing());
-        group.MapPost("/devices/{id}/disconnect", async (string id, S7ConnectionManager manager) =>
-            await manager.DisconnectAsync(id) is { } connection ? Results.Ok(connection) : Missing());
-        group.MapDelete("/devices/{id}", async (string id, S7ConnectionManager manager) =>
-            await manager.RemoveAsync(id) ? Results.NoContent() : Missing());
+        diagnostics.MapGet("/devices", (S7ConnectionManager manager, PlatformOptions platform) =>
+            Results.Ok(manager.List().Select(device => ShapeForMode(device, platform))));
+        diagnostics.MapGet("/devices/{id}", (string id, S7ConnectionManager manager, PlatformOptions platform) =>
+            manager.Get(id) is { } connection ? Results.Ok(ShapeForMode(connection, platform)) : Missing());
 
-        // 点位按设备 + 读取块标识定位，同名信号出现在多个块时也不会相互覆盖。
-        group.MapGet("/devices/{id}/tags", (string id, S7ConnectionManager manager) =>
+        // 点位按设备 + 读取块标识定位,同名信号出现在多个块时也不会相互覆盖。
+        diagnostics.MapGet("/devices/{id}/tags", (string id, S7ConnectionManager manager) =>
         {
             var device = manager.Get(id);
             if (device is null) return Missing();
@@ -52,8 +42,40 @@ public static class S7Endpoints
                 })
             });
         });
+
+        // 运维操作:启停轮询。Runtime 下保留,供运维恢复/隔离单台设备。
+        var ops = endpoints.MapGroup("/api/s7/devices").RequireAuthorization(PlatformPolicies.OpsConnect);
+        ops.MapPost("/{id}/connect", async (string id, S7ConnectionManager manager) =>
+            await manager.ConnectAsync(id) is { } connection ? Results.Ok(connection) : Missing());
+        ops.MapPost("/{id}/disconnect", async (string id, S7ConnectionManager manager) =>
+            await manager.DisconnectAsync(id) is { } connection ? Results.Ok(connection) : Missing());
+
+        // 配置变更:仅开发工作台(Workbench 模式 + manage:connections 权限双重门禁),
+        // 生产环境整组 404,连接配置在 Runtime 下不可被接口改动。
+        var manage = endpoints.MapGroup("/api/s7/devices")
+            .RequireAuthorization(PlatformPolicies.ManageConnections)
+            .RequireWorkbench();
+        manage.MapPost("", async (ConnectionRequest request, S7ConnectionManager manager) =>
+        {
+            var connection = await manager.CreateAsync(request);
+            return Results.Accepted($"/api/s7/devices/{connection.Id}", connection);
+        });
+        manage.MapPut("/{id}", async (string id, ConnectionRequest request, S7ConnectionManager manager) =>
+            await manager.UpdateAsync(id, request) is { } connection ? Results.Ok(connection) : Missing());
+        manage.MapDelete("/{id}", async (string id, S7ConnectionManager manager) =>
+            await manager.RemoveAsync(id) ? Results.NoContent() : Missing());
         return endpoints;
     }
+
+    // 原始字节(RawBase64)是调试设施,仅 Workbench 模式下随快照返回;
+    // Runtime 下剥掉,保持生产接口只暴露解码后的点位与状态。
+    private static ConnectionSnapshot ShapeForMode(ConnectionSnapshot device, PlatformOptions platform) =>
+        platform.IsWorkbench
+            ? device
+            : device with
+            {
+                Blocks = device.Blocks.Select(block => block with { RawBase64 = null }).ToArray()
+            };
 
     private static IResult Missing(string detail = "设备配置不存在。") => Results.NotFound(new { detail });
 }

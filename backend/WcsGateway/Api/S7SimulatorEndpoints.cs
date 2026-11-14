@@ -8,10 +8,11 @@ public static class S7SimulatorEndpoints
     public static IEndpointRouteBuilder MapS7SimulatorEndpoints(this IEndpointRouteBuilder endpoints)
     {
         // Keep the original single-device API as an alias for TC01.
+        // 整组只在 Workbench 模式挂载(见 Program.cs),再叠加 dev:simulator 权限双重门禁。
         MapDeviceRoutes(endpoints.MapGroup("/api/s7/simulator")
-            .RequireAuthorization(WcsGateway.Data.PlatformPolicies.Engineer));
+            .RequireAuthorization(WcsGateway.Data.PlatformPolicies.DevSimulator));
         var fleet = endpoints.MapGroup("/api/s7/simulators")
-            .RequireAuthorization(WcsGateway.Data.PlatformPolicies.Engineer);
+            .RequireAuthorization(WcsGateway.Data.PlatformPolicies.DevSimulator);
         fleet.MapGet("", (S7SimulatorFleet simulators) => Results.Ok(simulators.List()));
         fleet.MapPost("/connect-all", async (SimulatorConnectAllRequest? request,
             S7SimulatorFleet simulators, S7ConnectionManager manager) =>

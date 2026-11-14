@@ -251,12 +251,7 @@ public sealed partial class AuthService(PlatformDatabase database, SecurityOptio
             if (values.Length > 0) return values;
         }
         catch (JsonException) { }
-        return role switch
-        {
-            PlatformRoles.SuperAdmin => ["view:twin", "view:dashboard", "manage:connections", "manage:dashboard", "manage:users"],
-            PlatformRoles.Engineer => ["view:twin", "view:dashboard", "manage:connections", "manage:dashboard"],
-            _ => ["view:twin", "view:dashboard"]
-        };
+        return PermissionCatalog.ForRole(role);
     }
 
     private static int SessionHours(SecurityOptions options) =>

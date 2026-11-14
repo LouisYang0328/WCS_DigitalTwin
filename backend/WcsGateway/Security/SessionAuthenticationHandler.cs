@@ -24,13 +24,14 @@ public sealed class SessionAuthenticationHandler(
         {
             var user = await auth.FindByTokenAsync(token, Context.RequestAborted);
             if (user is null) return AuthenticateResult.NoResult();
-            var claims = new[]
+            var claims = new List<Claim>
             {
-                new Claim(ClaimTypes.NameIdentifier, user.Id),
-                new Claim(ClaimTypes.Name, user.Username),
-                new Claim("display_name", user.DisplayName),
-                new Claim(ClaimTypes.Role, user.Role)
+                new(ClaimTypes.NameIdentifier, user.Id),
+                new(ClaimTypes.Name, user.Username),
+                new("display_name", user.DisplayName),
+                new(ClaimTypes.Role, user.Role)
             };
+            claims.AddRange(user.Permissions.Select(permission => new Claim("perm", permission)));
             var identity = new ClaimsIdentity(claims, SchemeName);
             return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
         }

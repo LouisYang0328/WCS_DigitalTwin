@@ -75,7 +75,7 @@ public static class PlatformEndpoints
         dashboard.MapPut("/config", async (DashboardConfigRequest request, HttpContext context,
             DashboardConfigStore store, CancellationToken cancellationToken) =>
             Results.Ok(await store.SaveAsync(request, Actor(context), cancellationToken)))
-            .RequireAuthorization(PlatformPolicies.Engineer);
+            .RequireAuthorization(PlatformPolicies.ManageDashboard);
 
         var telemetry = endpoints.MapGroup("/api/telemetry").RequireAuthorization(PlatformPolicies.Viewer);
         telemetry.MapGet("/devices", (S7ConnectionManager manager) =>
@@ -130,12 +130,8 @@ public static class PlatformEndpoints
         var username = context.User.Identity?.Name ?? "";
         var displayName = context.User.FindFirst("display_name")?.Value ?? username;
         var role = context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? PlatformRoles.Viewer;
-        var permissions = role switch
-        {
-            PlatformRoles.SuperAdmin => new[] { "view:twin", "view:dashboard", "manage:connections", "manage:dashboard", "manage:users" },
-            PlatformRoles.Engineer => new[] { "view:twin", "view:dashboard", "manage:connections", "manage:dashboard" },
-            _ => new[] { "view:twin", "view:dashboard" }
-        };
+        var permissions = context.User.FindAll("perm").Select(claim => claim.Value).ToArray();
+        if (permissions.Length == 0) permissions = [.. PermissionCatalog.ForRole(role)];
         return new UserResponse(id, username, displayName, role, permissions);
     }
 

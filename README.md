@@ -25,8 +25,19 @@
 | 角色 | 可见能力 | 典型对象 |
 | --- | --- | --- |
 | 客户视图 `viewer` | 三维整体视图、数据看板、实时任务/报警摘要 | 客户、现场参观与管理大屏 |
-| 运维工程师 `engineer` | 客户能力 + S7/Modbus 连接、点位模板、模拟 PLC、看板配置 | 后端/自动化维护人员 |
+| 运维工程师 `engineer` | 客户能力 + 设备诊断、连接启停、看板配置；Workbench 模式下再加模拟 PLC 与连接配置变更 | 后端/自动化维护人员 |
 | 超级管理员 `super_admin` | 工程师能力 + 用户创建、停用、角色与密码重置 | 系统管理员 |
+
+权限按细粒度标识下发（`view:twin`、`view:dashboard`、`diagnostics:read`、`ops:connect`、`manage:connections`、`manage:dashboard`、`manage:users`、`dev:simulator`、`dev:rawbytes`、`dev:profiles`、`dev:config-io`），角色到权限的映射以 `backend/WcsGateway/data/PermissionCatalog.cs` 为唯一来源，登录时写入会话声明，服务端按声明鉴权。
+
+### 运行模式:Workbench 与 Runtime
+
+`Platform:Mode` 把同一套代码分成两种形态,默认 `Runtime`:
+
+- **Workbench(开发本机)**:开放模拟器端点与页面、连接配置增删改、设备快照中的原始字节(`RawBase64`);`appsettings.Local.json` 已把本机设为 Workbench。
+- **Runtime(生产上线)**:`/api/s7/simulator/**`、`/simulator` 页面、连接配置的 `POST/PUT/DELETE` 整组返回 404,模拟器服务不启动,快照只返回解码后的点位;运维保留诊断查看与连接启停。
+
+生产部署可用环境变量 `Platform__Mode=Runtime` 显式锁定(即使不带也是默认);环境变量优先级高于 `appsettings.Local.json`,覆盖本机调试用 `Platform__Mode=Workbench`。
 
 客户不会看到“设备连接”入口，也不会在选中设备时看到 PLC 原始地址明细；后端接口同样做权限校验，隐藏前端按钮不能绕过授权。密码使用 PBKDF2-SHA256 加盐哈希保存，登录 Cookie 为 HttpOnly 会话；停用账号或重置密码会撤销旧会话。
 
@@ -283,21 +294,21 @@ PLC 应具备兼容的以太网 S7 访问能力，核对 TCP 102、CPU/Rack/Slot
 
 ## API 与检查
 
-除 `/api/health` 和 `/api/auth/login` 外，接口均需登录。`/api/s7/**`、模拟器与看板写接口要求工程师或超级管理员；`/api/users/**` 仅超级管理员；客户角色只能访问三维只读遥测和看板配置。
+除 `/api/health` 和 `/api/auth/login` 外，接口均需登录。鉴权按登录会话下发的权限声明执行：诊断类 `GET /api/s7/**` 要求 `diagnostics:read`，连接启停要求 `ops:connect`，看板写接口要求 `manage:dashboard`，`/api/users/**` 仅超级管理员；连接配置的增删改和模拟器整组额外要求 Workbench 运行模式（生产 404）；客户角色只能访问三维只读遥测和看板配置。
 
 | 路由 | 用途 |
 | --- | --- |
 | `GET /api/health` | 网关进程、数据库与只读标识 |
 | `POST /api/auth/login`、`GET /api/auth/me`、`POST /api/auth/logout` | 登录、当前会话、退出 |
 | `GET/POST /api/users`、`PUT /api/users/{id}/status`、`PUT /api/users/{id}/password`、`DELETE /api/users/{id}` | 用户创建、启停、密码重置与受控删除（仅超级管理员；sa 不可删除） |
-| `GET/PUT /api/dashboard/config` | 看板标题、目标、刷新周期、九个面板显隐和排序 |
+| `GET/PUT /api/dashboard/config` | 看板标题、目标、刷新周期、九个面板显隐和排序（写要求 `manage:dashboard`） |
 | `GET /api/telemetry/devices`、`/{id}` | 客户三维视图使用的脱敏只读设备与点位值 |
-| `GET /api/s7/profiles`、`/{id}` | 模板目录和定义（维护角色） |
-| `GET/POST /api/s7/devices` | 状态摘要、创建配置（维护角色） |
-| `GET/PUT/DELETE /api/s7/devices/{id}` | 详情、编辑、删除连接配置（维护角色） |
-| `POST /api/s7/devices/{id}/connect`、`/disconnect` | 启用/停止轮询并持久化（维护角色） |
-| `GET /api/s7/devices/{id}/tags` | 按块分组的点位 JSON，包含完整 DB 地址（维护角色） |
-| `GET /api/s7/simulator` | 本地模拟器状态和全部内存点位（维护角色） |
+| `GET /api/s7/protocols`、`/profiles`、`/{id}` | 协议目录、模板目录和定义（`diagnostics:read`） |
+| `GET /api/s7/devices`、`/{id}` | 状态摘要与详情（`diagnostics:read`;原始字节仅 Workbench 返回） |
+| `POST/PUT/DELETE /api/s7/devices`、`/{id}` | 创建、编辑、删除连接配置（`manage:connections` + Workbench,Runtime 404） |
+| `POST /api/s7/devices/{id}/connect`、`/disconnect` | 启用/停止轮询并持久化（`ops:connect`) |
+| `GET /api/s7/devices/{id}/tags` | 按块分组的点位 JSON，包含完整 DB 地址（`diagnostics:read`） |
+| `GET /api/s7/simulator` | 本地模拟器状态和全部内存点位（`dev:simulator` + Workbench） |
 | `POST /api/s7/simulator/start`、`/stop` | 启停本地 TCP 监听；start 接收 `{ "port": 1102 }` |
 | `POST /api/s7/simulator/connect` | 启动模拟器并注册/启用对应网关连接，返回 `deviceId` |
 | `PUT /api/s7/simulator/values` | 原子修改模拟内存：`{ "values": { "PLC_ERROR": 1001, "PLC_LOCATX": 15000 } }`，自动切手动 |
@@ -306,9 +317,9 @@ PLC 应具备兼容的以太网 S7 访问能力，核对 TCP 102、CPU/Rack/Slot
 | `/api/s7/simulators/{code}` 及其子路由 | 指定 TC01–TC05、CV01 或 CV02 的状态、start/stop/connect/values/mode/reset |
 | `POST /api/s7/simulators/connect-all` | 批量启动并连接，支持 `{ "mode": "auto", "codes": ["CV01", "CV02"] }`，不传 codes 时连接全部七台，逐台返回成功或失败 |
 
-旧的单数 `/api/s7/simulator` 接口继续指向 TC01，保留原有脚本兼容性。
+旧的单数 `/api/s7/simulator` 接口继续指向 TC01，保留原有脚本兼容性。所有模拟器路由（单数与 `/api/s7/simulators/**`）都只在 Workbench 运行模式下挂载，生产环境一律 404。
 
-设备列表不传原始字节或点位数据，详情接口才返回。网页服务只公开入口页面和 `assets`，不提供后端源码或配置文件的静态下载；客户遥测接口进一步去掉 IP、端口、Rack/Slot 和原始 DB 地址，只保留三维联动所需的设备状态与点位值。
+设备列表不传原始字节或点位数据，详情接口才返回点位，原始字节（`RawBase64`）进一步限定为仅 Workbench 模式可见。网页服务只公开入口页面和 `assets`，不提供后端源码或配置文件的静态下载；客户遥测接口进一步去掉 IP、端口、Rack/Slot 和原始 DB 地址，只保留三维联动所需的设备状态与点位值。
 
 ```powershell
 .\tests\run-checks.ps1
