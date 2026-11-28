@@ -25,8 +25,44 @@
 | 角色 | 可见能力 | 典型对象 |
 | --- | --- | --- |
 | 客户视图 `viewer` | 三维整体视图、数据看板、实时任务/报警摘要 | 客户、现场参观与管理大屏 |
-| 运维工程师 `engineer` | 客户能力 + S7/Modbus 连接、点位模板、模拟 PLC、看板配置 | 后端/自动化维护人员 |
+| 运维工程师 `engineer` | 客户能力 + 设备诊断、连接启停、看板配置；Workbench 模式下再加模拟 PLC 与连接配置变更 | 后端/自动化维护人员 |
 | 超级管理员 `super_admin` | 工程师能力 + 用户创建、停用、角色与密码重置 | 系统管理员 |
+
+权限按细粒度标识下发（`view:twin`、`view:dashboard`、`diagnostics:read`、`ops:connect`、`manage:connections`、`manage:dashboard`、`manage:projects`、`manage:users`、`dev:simulator`、`dev:rawbytes`、`dev:profiles`、`dev:config-io`），角色到权限的映射以 `backend/WcsGateway/data/PermissionCatalog.cs` 为唯一来源，登录时写入会话声明，服务端按声明鉴权。
+
+### 多项目与功能点
+
+页面展示以项目为单位。`projects` 表注册每个项目（编码、名称、客户、模板引用、功能点、主题），`GET /api/projects/{code}/capabilities` 按 **项目功能点 × 用户权限 × 运行模式** 三方交集下发页面集合，前端据此渲染导航；项目间经顶栏切换器或 `/p/{code}` 路径切换。功能点当前有 `twin`（落地页，不可关闭）、`dashboard`、`devices`、`simulator`；项目管理接口要求 `manage:projects`。
+
+### 模板包与定制化
+
+模板是可复用的交付单元，目录为 `templates/{code}/`：
+
+```
+manifest.json      模板清单:编码/名称/版本、功能点默认、看板预置(标题/目标/面板)
+layout.js          可选,场景布局(三维平面图数据)
+mapping.js         可选,布局设备与 S7 点位的映射
+plc-profiles.json  可选,模板附加点位(合并进全局命名空间,标识冲突即启动失败)
+```
+
+资源按 **项目覆盖(`assets/projects/{code}/`)→ 模板 → 平台内置** 三层解析，`capabilities.scene` 下发最终 URL，引擎按当前项目装载；切换项目时若场景资源变化会整页重载（引擎全局不可热换）。项目创建时可引用模板（`template: "asrs-standard"`），功能点默认与看板预置随之种子；引用不存在的模板会被拒绝并列出可用模板。现有立体库即内置模板 `templates/asrs-standard/`。
+
+定制页面走约定目录 `web/src/projects/{项目编码}/pages/{Key}.vue`（Vue 组件，构建进 bundle、按需加载），并在项目主题里声明：
+
+```json
+{ "customPages": [{ "key": "Overview", "label": "项目概览", "permission": "view:twin" }] }
+```
+
+声明后页面出现在 `capabilities.pages`（`custom: true`），地址为 `/p/{code}/x/{Key}`，`permission` 可省略（登录即可见）。演示项目 `demo` 内置了一个 `Overview` 示例页。
+
+### 运行模式:Workbench 与 Runtime
+
+`Platform:Mode` 把同一套代码分成两种形态,默认 `Runtime`:
+
+- **Workbench(开发本机)**:开放模拟器端点与页面、连接配置增删改、设备快照中的原始字节(`RawBase64`);`appsettings.Local.json` 已把本机设为 Workbench。
+- **Runtime(生产上线)**:`/api/s7/simulator/**`、`/simulator` 页面、连接配置的 `POST/PUT/DELETE` 整组返回 404,模拟器服务不启动,快照只返回解码后的点位;运维保留诊断查看与连接启停。
+
+生产部署可用环境变量 `Platform__Mode=Runtime` 显式锁定(即使不带也是默认);环境变量优先级高于 `appsettings.Local.json`,覆盖本机调试用 `Platform__Mode=Workbench`。
 
 客户不会看到“设备连接”入口，也不会在选中设备时看到 PLC 原始地址明细；后端接口同样做权限校验，隐藏前端按钮不能绕过授权。密码使用 PBKDF2-SHA256 加盐哈希保存，登录 Cookie 为 HttpOnly 会话；停用账号或重置密码会撤销旧会话。
 
@@ -35,7 +71,7 @@
 数据库默认库名 `wcs_digital_twin`。连接与连接池均可由 `appsettings.json`、本机 `appsettings.Local.json` 或环境变量覆盖；环境变量优先级更高，例如：
 
 ```powershell
-$env:MySql__Host='192.168.1.20'
+$env:MySql__Host='192.0.2.10'
 $env:MySql__Port='3306'
 $env:MySql__Database='wcs_digital_twin'
 $env:MySql__UserId='wcs_app'
@@ -54,7 +90,7 @@ $env:Security__SessionHours='8'
 网关启动时会自动执行幂等建库建表并补齐角色、默认看板配置；数据库短暂不可用时三维服务仍可启动，登录会提示稍后重试并持续初始化。离线部署可先手工执行：
 
 ```powershell
-mysql -h 192.168.1.20 -P 3306 -u root -p < sql/001_platform_init.sql
+mysql -h 192.0.2.10 -P 3306 -u root -p < sql/001_platform_init.sql
 ```
 
 脚本只创建结构与角色/默认看板，不保存明文密码；`sa` 在首次应用启动时按 `Security__BootstrapAdminPassword` 安全播种。迁移旧环境到服务器时先备份再恢复：
@@ -151,7 +187,7 @@ API 也支持模板快捷创建，设备名与 IP 可替换为现场值：
 POST /api/s7/devices
 Content-Type: application/json
 
-{"name":"TC01","ipAddress":"192.168.0.10","profileId":"tc"}
+{"name":"TC01","ipAddress":"192.0.2.10","profileId":"tc"}
 ```
 
 创建返回设备 `id`。通过 `GET /api/s7/devices/{id}/tags` 获取各 DB 块的点位、完整地址、质量和最近成功时间。创建成功表示配置已保存，是否读到 PLC 请以设备详情的 `state`、块的 `quality` 和 `lastReadAt` 为准。
@@ -283,21 +319,26 @@ PLC 应具备兼容的以太网 S7 访问能力，核对 TCP 102、CPU/Rack/Slot
 
 ## API 与检查
 
-除 `/api/health` 和 `/api/auth/login` 外，接口均需登录。`/api/s7/**`、模拟器与看板写接口要求工程师或超级管理员；`/api/users/**` 仅超级管理员；客户角色只能访问三维只读遥测和看板配置。
+除 `/api/health` 和 `/api/auth/login` 外，接口均需登录。鉴权按登录会话下发的权限声明执行：诊断类 `GET /api/s7/**` 要求 `diagnostics:read`，连接启停要求 `ops:connect`，看板写接口要求 `manage:dashboard`，`/api/users/**` 仅超级管理员；连接配置的增删改和模拟器整组额外要求 Workbench 运行模式（生产 404）；客户角色只能访问三维只读遥测和看板配置。
+
+设备连接、遥测与看板接口均支持 `?project={code}` 查询参数（缺省为默认项目 `default`）。连接配置按项目分文件存放在 `data/projects/{code}/connections.json`，设备标识、端点去重、启停与增删改都限定在项目内；旧的全局 `connections.json` 在首次访问 default 项目时自动复制迁移（原文件保留）。项目注册时自动种子对应看板配置。
 
 | 路由 | 用途 |
 | --- | --- |
 | `GET /api/health` | 网关进程、数据库与只读标识 |
 | `POST /api/auth/login`、`GET /api/auth/me`、`POST /api/auth/logout` | 登录、当前会话、退出 |
 | `GET/POST /api/users`、`PUT /api/users/{id}/status`、`PUT /api/users/{id}/password`、`DELETE /api/users/{id}` | 用户创建、启停、密码重置与受控删除（仅超级管理员；sa 不可删除） |
-| `GET/PUT /api/dashboard/config` | 看板标题、目标、刷新周期、九个面板显隐和排序 |
-| `GET /api/telemetry/devices`、`/{id}` | 客户三维视图使用的脱敏只读设备与点位值 |
-| `GET /api/s7/profiles`、`/{id}` | 模板目录和定义（维护角色） |
-| `GET/POST /api/s7/devices` | 状态摘要、创建配置（维护角色） |
-| `GET/PUT/DELETE /api/s7/devices/{id}` | 详情、编辑、删除连接配置（维护角色） |
-| `POST /api/s7/devices/{id}/connect`、`/disconnect` | 启用/停止轮询并持久化（维护角色） |
-| `GET /api/s7/devices/{id}/tags` | 按块分组的点位 JSON，包含完整 DB 地址（维护角色） |
-| `GET /api/s7/simulator` | 本地模拟器状态和全部内存点位（维护角色） |
+| `GET/PUT /api/dashboard/config` | 按 `?project=` 保存看板标题、目标、刷新周期，以及面板显隐、顺序、宽高、指标、图表样式和统计范围等设置。写入需要 `manage:dashboard`。 |
+| `GET /api/projects`、`GET /{code}/capabilities` | 项目列表与能力下发（页面 = 功能点 × 权限 × 运行模式；含场景资源与定制页面） |
+| `GET /api/templates` | 模板包目录（功能点默认、看板预置、场景资源清单） |
+| `POST /api/projects`、`PUT /api/projects/{code}` | 项目创建与功能点/主题/启停维护（`manage:projects`；默认项目不可停用） |
+| `GET /api/telemetry/devices`、`/{id}` | 客户三维视图使用的脱敏只读设备与点位值（`?project=` 选项目） |
+| `GET /api/s7/protocols`、`/profiles`、`/{id}` | 协议目录、模板目录和定义（`diagnostics:read`） |
+| `GET /api/s7/devices`、`/{id}` | 状态摘要与详情（`diagnostics:read`;原始字节仅 Workbench 返回） |
+| `POST/PUT/DELETE /api/s7/devices`、`/{id}` | 创建、编辑、删除连接配置（`manage:connections` + Workbench,Runtime 404） |
+| `POST /api/s7/devices/{id}/connect`、`/disconnect` | 启用/停止轮询并持久化（`ops:connect`) |
+| `GET /api/s7/devices/{id}/tags` | 按块分组的点位 JSON，包含完整 DB 地址（`diagnostics:read`） |
+| `GET /api/s7/simulator` | 本地模拟器状态和全部内存点位（`dev:simulator` + Workbench） |
 | `POST /api/s7/simulator/start`、`/stop` | 启停本地 TCP 监听；start 接收 `{ "port": 1102 }` |
 | `POST /api/s7/simulator/connect` | 启动模拟器并注册/启用对应网关连接，返回 `deviceId` |
 | `PUT /api/s7/simulator/values` | 原子修改模拟内存：`{ "values": { "PLC_ERROR": 1001, "PLC_LOCATX": 15000 } }`，自动切手动 |
@@ -306,9 +347,9 @@ PLC 应具备兼容的以太网 S7 访问能力，核对 TCP 102、CPU/Rack/Slot
 | `/api/s7/simulators/{code}` 及其子路由 | 指定 TC01–TC05、CV01 或 CV02 的状态、start/stop/connect/values/mode/reset |
 | `POST /api/s7/simulators/connect-all` | 批量启动并连接，支持 `{ "mode": "auto", "codes": ["CV01", "CV02"] }`，不传 codes 时连接全部七台，逐台返回成功或失败 |
 
-旧的单数 `/api/s7/simulator` 接口继续指向 TC01，保留原有脚本兼容性。
+旧的单数 `/api/s7/simulator` 接口继续指向 TC01，保留原有脚本兼容性。所有模拟器路由（单数与 `/api/s7/simulators/**`）都只在 Workbench 运行模式下挂载，生产环境一律 404。
 
-设备列表不传原始字节或点位数据，详情接口才返回。网页服务只公开入口页面和 `assets`，不提供后端源码或配置文件的静态下载；客户遥测接口进一步去掉 IP、端口、Rack/Slot 和原始 DB 地址，只保留三维联动所需的设备状态与点位值。
+设备列表不传原始字节或点位数据，详情接口才返回点位，原始字节（`RawBase64`）进一步限定为仅 Workbench 模式可见。网页服务只公开入口页面和 `assets`，不提供后端源码或配置文件的静态下载；客户遥测接口进一步去掉 IP、端口、Rack/Slot 和原始 DB 地址，只保留三维联动所需的设备状态与点位值。
 
 ```powershell
 .\tests\run-checks.ps1

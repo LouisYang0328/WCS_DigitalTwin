@@ -68,23 +68,23 @@ public sealed class S7SimulatorFleet : IHostedService
         finally { _mutations.Release(); }
     }
 
-    public async Task<SimulatorConnectedDevice> ConnectGatewayAsync(string code, S7ConnectionManager manager)
+    public async Task<SimulatorConnectedDevice> ConnectGatewayAsync(string code, S7ConnectionManager manager, string project)
     {
         await _mutations.WaitAsync();
-        try { return await ConnectGatewayCoreAsync(Get(code), manager); }
+        try { return await ConnectGatewayCoreAsync(Get(code), manager, project); }
         finally { _mutations.Release(); }
     }
 
     private async Task<SimulatorConnectedDevice> ConnectGatewayCoreAsync(
-        S7SimulatorService simulator, S7ConnectionManager manager)
+        S7SimulatorService simulator, S7ConnectionManager manager, string project)
     {
         ValidatePortOwner(simulator, simulator.Snapshot().Port);
-        var deviceId = await simulator.ConnectGatewayAsync(manager);
+        var deviceId = await simulator.ConnectGatewayAsync(manager, project);
         return new SimulatorConnectedDevice(simulator.EquipmentCode, deviceId, simulator.Snapshot());
     }
 
     public async Task<SimulatorFleetConnectResult> ConnectAllAsync(S7ConnectionManager manager, string? mode,
-        IReadOnlyCollection<string>? codes = null)
+        string project, IReadOnlyCollection<string>? codes = null)
     {
         if (mode is not (null or "manual" or "auto"))
             throw new ArgumentException("模拟模式必须为 manual（手动）或 auto（自动演示）。");
@@ -107,7 +107,7 @@ public sealed class S7SimulatorFleet : IHostedService
             {
                 try
                 {
-                    var connected = await ConnectGatewayCoreAsync(simulator, manager);
+                    var connected = await ConnectGatewayCoreAsync(simulator, manager, project);
                     if (mode is not null)
                         connected = connected with { Simulator = simulator.SetMode(mode) };
                     devices.Add(connected);

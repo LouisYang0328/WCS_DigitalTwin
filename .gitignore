@@ -9,3 +9,11 @@ tests/artifacts/
 web/node_modules/
 web/.vite/
 backend/WcsGateway/appsettings.Local.json
+# 集成互联配置含数据库/Redis 密码,不入库(空模板可由部署侧生成)。
+backend/WcsGateway/data/projects/**/integrations.json
+# 项目 CAD 图纸是二进制交付物且可能涉密,不入库。
+backend/WcsGateway/data/projects/**/cad/
+# 建模资产(DXF 原件/照片)与作业临时文件:现场数据,不入库。
+backend/WcsGateway/data/projects/**/modeling/
+# 本机设备连接与现场地址不随源码发布。
+backend/WcsGateway/data/projects/**/connections.json

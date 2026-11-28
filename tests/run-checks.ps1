@@ -11,10 +11,25 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Gateway build failed.' }
     & dotnet run --project tests/WcsGateway.Checks/WcsGateway.Checks.csproj
     if ($LASTEXITCODE -ne 0) { throw 'Profile/storage checks failed.' }
+    & node tests/validate-engine-loader.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Engine loading checks failed." }
     & node tests/validate-layout.cjs
     if ($LASTEXITCODE -ne 0) { throw 'Scene regression checks failed.' }
     & node tests/validate-rendering.cjs
     if ($LASTEXITCODE -ne 0) { throw 'Rendering lifecycle checks failed.' }
+    & node tests/validate-scene-document.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'SceneDocument assembly checks failed.' }
+    & node tests/validate-templates.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'Template definition checks failed.' }
+    & node tools/modeling/build-scene-document.cjs --check
+    if ($LASTEXITCODE -ne 0) { throw 'Scene document is out of sync with the layout.' }
+    # 模型服务自检只在装有 Python 的开发机执行：服务端不要求 Python，缺失时跳过并提示。
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python) {
+        & python tests/modeling/check-model-service.py
+        if ($LASTEXITCODE -ne 0) { throw 'Model service contract checks failed.' }
+    }
+    else { Write-Host '跳过模型服务自检（未找到 python）。' }
 
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     $listener.Start()

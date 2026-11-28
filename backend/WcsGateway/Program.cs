@@ -7,13 +7,23 @@ using WcsGateway.S7.Simulation;
 
 var builder = WebApplication.CreateBuilder(args);
 var webRoot = GatewayServices.FindWebRoot();
-// 本机专用配置不入库：服务器环境优先使用 MySql__* / Security__* 环境变量覆盖。
+// 本机专用配置不入库：服务器环境优先使用 MySql__* / Security__* / Platform__* 环境变量覆盖。
+// Local 文件在默认源(含环境变量)之后追加,因此最后必须再压一层环境变量,
+// 保证服务器上的环境变量始终优先于任何意外带出的本机配置。
 builder.Configuration.AddJsonFile(Path.Combine(webRoot, "backend", "WcsGateway", "appsettings.Local.json"), optional: true, reloadOnChange: false);
+builder.Configuration.AddEnvironmentVariables();
 builder.WebHost.UseUrls(builder.Configuration["Gateway:ListenUrl"] ?? "http://127.0.0.1:5080");
 builder.Services.AddPlatform(builder.Configuration);
 builder.Services.AddS7Gateway(builder.Configuration, webRoot);
-builder.Services.AddSingleton<S7SimulatorFleet>();
-builder.Services.AddHostedService(provider => provider.GetRequiredService<S7SimulatorFleet>());
+builder.Services.AddModeling(builder.Configuration, webRoot);
+// 模拟器是开发工作台设施,仅 Workbench 模式注册并启动;Runtime 下进程内根本不存在。
+var isWorkbench = string.Equals(builder.Configuration["Platform:Mode"], PlatformModes.Workbench,
+    StringComparison.OrdinalIgnoreCase);
+if (isWorkbench)
+{
+    builder.Services.AddSingleton<S7SimulatorFleet>();
+    builder.Services.AddHostedService(provider => provider.GetRequiredService<S7SimulatorFleet>());
+}
 
 var app = builder.Build();
 app.Use(async (context, next) =>
@@ -47,6 +57,16 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new PhysicalFileProvider(Path.Combine(webRoot, "assets")), RequestPath = "/assets"
 });
 
+// 模板包目录:场景布局/映射等模板资源经 /templates 暴露,由 capabilities 按项目解析引用。
+var templatesRoot = Path.Combine(webRoot, "templates");
+if (Directory.Exists(templatesRoot))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(templatesRoot), RequestPath = "/templates"
+    });
+}
+
 // web/ 下的 Vue 工程构建到 app/：落地在站点根，bundle 走 /bundle，页面内的相对链接
 // （devices.html、simulator.html）与旧版保持一致。未构建时回退到根目录的旧版单页。
 var appRoot = Path.Combine(webRoot, "app");
@@ -67,12 +87,37 @@ app.MapGet("/legacy.html", (HttpContext context) =>
 // SPA 收编后：工程页是前端路由，页面级角色守卫保持不变；旧的 .html 地址 301 到新路径。
 app.MapGet("/devices", (HttpContext context) =>
     RequirePageRole(context, indexPage, PlatformRoles.Engineer));
-app.MapGet("/simulator", (HttpContext context) =>
-    RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+// 模拟器页面只在 Workbench 模式暴露,Runtime 直接 404。
+if (isWorkbench)
+{
+    app.MapGet("/simulator", (HttpContext context) =>
+        RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+    app.MapGet("/simulator.html", (HttpContext context) =>
+        Results.Redirect("/simulator" + context.Request.QueryString.Value, permanent: true));
+}
 app.MapGet("/devices.html", (HttpContext context) =>
     Results.Redirect("/devices" + context.Request.QueryString.Value, permanent: true));
-app.MapGet("/simulator.html", (HttpContext context) =>
-    Results.Redirect("/simulator" + context.Request.QueryString.Value, permanent: true));
+// 项目路由:/p/{code} 是项目三维落地页,工程子页沿用角色守卫;项目是否存在由前端
+// capabilities 接口判定(不存在则回落默认项目)。模拟器项目页同样只在 Workbench 暴露。
+app.MapGet("/p/{code}", (HttpContext context) =>
+    RequirePageRole(context, indexPage, PlatformRoles.Viewer));
+app.MapGet("/p/{code}/devices", (HttpContext context) =>
+    RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+app.MapGet("/p/{code}/integrations", (HttpContext context) =>
+    RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+app.MapGet("/p/{code}/admin", (HttpContext context) =>
+    RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+// 建模工作台:页面只是壳,真正的写入门禁在接口(Workbench + model:*)。
+app.MapGet("/p/{code}/modeling", (HttpContext context) =>
+    RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+// 定制页面由前端按 capabilities 动态解析组件,服务端只做登录守卫。
+app.MapGet("/p/{code}/x/{pageKey}", (HttpContext context) =>
+    RequirePageRole(context, indexPage, PlatformRoles.Viewer));
+if (isWorkbench)
+{
+    app.MapGet("/p/{code}/simulator", (HttpContext context) =>
+        RequirePageRole(context, indexPage, PlatformRoles.Engineer));
+}
 app.MapGet("/api/health", async (PlatformDatabase database) =>
 {
     string databaseState;
@@ -88,8 +133,16 @@ app.MapGet("/api/health", async (PlatformDatabase database) =>
     });
 });
 app.MapPlatformEndpoints();
+app.MapProjectEndpoints();
 app.MapS7Endpoints();
-app.MapS7SimulatorEndpoints();
+app.MapIntegrationEndpoints();
+app.MapCadEndpoints();
+app.MapModelingEndpoints();
+// 模拟器端点整组仅 Workbench 模式挂载,Runtime 返回 404。
+if (isWorkbench)
+{
+    app.MapS7SimulatorEndpoints();
+}
 app.Run();
 
 static IResult RequirePageRole(HttpContext context, string file, string minimumRole)

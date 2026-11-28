@@ -1,14 +1,50 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
 using WcsGateway.Configuration;
+using WcsGateway.Data;
+using WcsGateway.Modeling;
 using WcsGateway.S7;
 using WcsGateway.S7.Profiles;
+using WcsGateway.Security;
 
 var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
 while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "backend", "WcsGateway", "config", "plc-profiles.json")))
     directory = directory.Parent;
 var root = directory?.FullName ?? throw new InvalidOperationException("Run this check from inside the repository.");
+
+var dashboardJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+var dashboardDefaults = JsonSerializer.Deserialize<DashboardPanelRequest[]>(DashboardDefaults.PanelsJson, dashboardJsonOptions)!;
+Equal(10, dashboardDefaults.Single(panel => panel.Id == "capacity-pressure").Order, "Default capacity pressure panel order");
+var legacyPanel = dashboardDefaults.Single(panel => panel.Id == "task-trend");
+Equal<int?>(null, legacyPanel.Span, "Legacy dashboard leaves layout optional");
+Equal<int?>(null, legacyPanel.Days, "Legacy dashboard leaves history window optional");
+var dashboardPanels = new[]
+{
+    legacyPanel with { Span = 8, Height = "tall", Days = 3 },
+    dashboardDefaults.Single(panel => panel.Id == "alarm-list") with { Limit = 8 },
+    dashboardDefaults.Single(panel => panel.Id == "cell-data") with { Chart = "stacked" }
+};
+var restoredDashboardPanels = JsonSerializer.Deserialize<DashboardPanelRequest[]>(
+    JsonSerializer.Serialize(dashboardPanels, dashboardJsonOptions), dashboardJsonOptions)!;
+for (var index = 0; index < dashboardPanels.Length; index++)
+    Equal(dashboardPanels[index], restoredDashboardPanels[index], "Dashboard panel display options JSON round trip");
+
+var dashboardStore = new DashboardConfigStore(new PlatformDatabase(new MySqlOptions(), new SecurityOptions(),
+    NullLogger<PlatformDatabase>.Instance));
+foreach (var invalidPanel in new[]
+{
+    legacyPanel with { Span = 5 }, legacyPanel with { Height = "short" }, legacyPanel with { Days = 2 },
+    legacyPanel with { Limit = 3 }, dashboardPanels[1] with { Limit = 6 }, dashboardPanels[1] with { Days = 3 }
+})
+{
+    var invalidConfig = new DashboardConfigRequest("看板", 2, 1600, 98, 85, [invalidPanel]);
+    Throws<ArgumentException>(() => dashboardStore.SaveAsync(invalidConfig, "test", "default").GetAwaiter().GetResult(),
+        "Unsupported dashboard display option must fail before storage");
+}
+Console.WriteLine("PASS: Dashboard defaults, display options JSON round trip and invalid option rejection.");
+
 var profilePath = Path.Combine(root, "backend", "WcsGateway", "config", "plc-profiles.json");
 var profiles = new S7ProfileRegistry(profilePath);
 var tc = profiles.Get("tc") ?? throw new InvalidOperationException("TC profile missing.");
@@ -301,6 +337,235 @@ try
         Equal(false, File.Exists(OwnedPath("connections.json.tmp")), "Failed rename removes temporary file");
     }
     Console.WriteLine("PASS: V2 persistence, legacy migration, duplicate/invalid/corrupt rejection, original-file preservation and atomic-save failure recovery.");
+
+    // 集成互联:请求校验、默认端口、密码脱敏与存储往返。
+    var mysql = IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "WCS 业务库", Type = "MySQL", Host = "192.0.2.30",
+        Database = "wcs", Username = "wcs_app", Password = "secret"
+    }, "it-check-1");
+    Equal("mysql", mysql.Type, "Integration type normalized");
+    Equal(3306, mysql.Port, "MySQL default port");
+    Equal(1521, IntegrationTypes.DefaultPort("oracle"), "Oracle default port");
+    Equal(6379, IntegrationTypes.DefaultPort("redis"), "Redis default port");
+    Equal(true, IntegrationTypes.RequiresDatabase("sqlserver"), "SQL Server needs database");
+    Equal(false, IntegrationTypes.RequiresDatabase("redis"), "Redis database optional");
+    Equal(true, IntegrationTypes.SupportsCatalog("mysql"), "MySQL supports database catalog");
+    Equal(true, IntegrationTypes.SupportsCatalog("oracle"), "Oracle supports service catalog");
+    Equal(false, IntegrationTypes.SupportsCatalog("redis"), "Redis has no catalog");
+    // 数据库清单探测:允许空数据库名(连实例枚举)、拒绝 Redis/非法主机/缺用户名、密码可保留。
+    var catalogProbe = IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
+    {
+        Type = "mysql", Host = "192.0.2.30", Username = "root", Password = "pwd"
+    });
+    Equal("", catalogProbe.Database, "Catalog probe does not require a database name");
+    Equal("mysql", catalogProbe.Type, "Catalog probe keeps type");
+    Equal(3306, catalogProbe.Port, "Catalog probe uses default port");
+    var catalogKeep = IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
+    {
+        Type = "sqlserver", Host = "192.0.2.31", Username = "sa"
+    }, keepPassword: mysql.Password);
+    Equal("secret", catalogKeep.Password, "Catalog probe keeps stored password");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
+    {
+        Type = "redis", Host = "192.0.2.32", Username = "u"
+    }), "Redis catalog rejected");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
+    {
+        Type = "mysql", Host = "bad host!", Username = "u"
+    }), "Catalog host pattern rejects spaces");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
+    {
+        Type = "mysql", Host = "192.0.2.30"
+    }), "Catalog requires username");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
+    {
+        Type = "oracle", Host = "192.0.2.33", Username = "system"
+    }), "Oracle catalog needs a connectable service name");
+    var summary = IntegrationSummary.From(mysql);
+    Equal(true, summary.HasPassword, "Summary exposes password presence only");
+    Equal("MySQL", summary.TypeLabel, "Summary type label");
+
+    var keepPassword = IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "WCS 业务库", Type = "mysql", Host = "192.0.2.30", Database = "wcs", Username = "wcs_app"
+    }, "it-check-1", keepPassword: mysql.Password);
+    Equal("secret", keepPassword.Password, "Blank update keeps stored password");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "X", Type = "db2", Host = "h"
+    }, "x"), "Unknown integration type");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "X", Type = "mysql", Host = "192.0.2.31", Username = "u"
+    }, "x"), "MySQL requires database");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "X", Type = "mysql", Host = "192.0.2.31", Database = "d"
+    }, "x"), "MySQL requires username");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "X", Type = "redis", Host = "192.0.2.32", Database = "16"
+    }, "x"), "Redis logical db range");
+    Throws<ArgumentException>(() => IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "X", Type = "redis", Host = "bad host!", Port = 6379
+    }, "x"), "Host pattern rejects spaces");
+    var redisDraft = IntegrationRequestValidator.Validate(new IntegrationRequest
+    {
+        Name = "缓存", Type = "redis", Host = "192.0.2.32", Database = "2"
+    }, "it-check-2");
+    Equal(6379, redisDraft.Port, "Redis default port");
+    Equal("2", redisDraft.Database, "Redis logical db kept");
+
+    var integrationPath = OwnedPath("integrations.json");
+    var integrationStore = new IntegrationConfigStore(integrationPath);
+    Equal(0, integrationStore.List().Count, "Missing integration store starts empty");
+    integrationStore.Add(mysql);
+    Throws<ArgumentException>(() => integrationStore.Add(mysql), "Duplicate integration id rejected");
+    var updated = integrationStore.Update(mysql.Id, current => current with { Enabled = false, Password = "rotated" });
+    Equal(false, updated!.Enabled, "Integration update round trip");
+    Equal("rotated", integrationStore.Find(mysql.Id)!.Password, "Password rotation persisted");
+    Equal(true, integrationStore.Remove(mysql.Id), "Integration remove");
+    Equal(false, integrationStore.Remove(mysql.Id), "Integration remove missing");
+    var persistedDocument = JsonNode.Parse(File.ReadAllText(integrationPath))!;
+    Equal(1, persistedDocument["version"]!.GetValue<int>(), "Integration store schema version");
+    var corruptIntegration = "{\"version\":9,\"integrations\":[";
+    File.WriteAllText(integrationPath, corruptIntegration);
+    // 新实例绕过内存缓存,验证损坏文件在加载时直接失败且不改写源文件。
+    Throws<JsonException>(() => new IntegrationConfigStore(integrationPath).List(), "Corrupt integration store must fail loading");
+    Equal(corruptIntegration, File.ReadAllText(integrationPath), "Corrupt integration store source preservation");
+    Console.WriteLine("PASS: Integration validation, defaults, password keep/masking contract and store round trip.");
+
+    // 项目建模:楼层/库区校验、JSON 往返、引用完整性。
+    var siteModel = ProjectModelValidator.Validate(new ProjectModelRequest
+    {
+        Floors = [new() { Level = -1, Name = "地下一层" }, new() { Level = 1, Name = "一层" }, new() { Level = 2, Name = "二层" }],
+        Zones =
+        [
+            new() { Key = "A-Zone", Name = "A 库区", Floors = [1, 2], Description = "巷道 1-5" },
+            new() { Key = "b-zone", Name = "B 库区", Floors = [-1] }
+        ]
+    });
+    Equal(3, siteModel.Floors.Count, "Model floors kept");
+    Equal(-1, siteModel.Floors[0].Level, "Floors sorted by level");
+    Equal("a-zone", siteModel.Zones[0].Key, "Zone key normalized lowercase");
+    Equal(2, siteModel.Zones.Count, "Model zones kept");
+    var modelRoundTrip = ProjectModelValidator.Parse(ProjectModelValidator.ToJson(siteModel).ToJsonString());
+    Equal("巷道 1-5", modelRoundTrip.Zones.Single(zone => zone.Key == "a-zone").Description, "Model JSON round trip");
+    Throws<ArgumentException>(() => ProjectModelValidator.Validate(new ProjectModelRequest { Floors = [] }), "Model requires floors");
+    Throws<ArgumentException>(() => ProjectModelValidator.Validate(new ProjectModelRequest
+    {
+        Floors = [new() { Level = 1, Name = "一层" }, new() { Level = 1, Name = "又一层" }]
+    }), "Duplicate floor level");
+    Throws<ArgumentException>(() => ProjectModelValidator.Validate(new ProjectModelRequest
+    {
+        Floors = [new() { Level = 1, Name = "一层" }],
+        Zones = [new() { Key = "z1", Name = "Z", Floors = [2] }]
+    }), "Zone must reference defined floors");
+    Throws<ArgumentException>(() => ProjectModelValidator.Validate(new ProjectModelRequest
+    {
+        Floors = [new() { Level = 1, Name = "一层" }],
+        Zones = [new() { Key = "bad key", Name = "Z", Floors = [1] }]
+    }), "Zone key pattern");
+    Throws<ArgumentException>(() => ProjectModelValidator.Validate(new ProjectModelRequest
+    {
+        Floors = [new() { Level = 1, Name = "一层" }],
+        Zones = [new() { Key = "z1", Name = "Z", Floors = [] }]
+    }), "Zone requires at least one floor");
+    Equal(0, ProjectModelValidator.Parse(null).Floors.Count, "Missing model row falls back to empty");
+    Console.WriteLine("PASS: Project model floor/zone validation, reference integrity and JSON round trip.");
+
+    // CAD 图纸:文件名消毒、重名去重、索引往返、删除对账。
+    Equal("drawing.dwg", CadFileStore.SanitizeFileName("一层平面.dwg"), "CJK stem collapses to fallback");
+    Equal("1F-Layout.dxf", CadFileStore.SanitizeFileName("1F Layout.DXF"), "Extension normalized lowercase");
+    Equal("report.v2.pdf", CadFileStore.SanitizeFileName("report.v2.pdf"), "Dots preserved");
+    var cadOptions = new GatewayOptions { ConfigFile = Path.Combine(tempDirectory, "connections.json") };
+    var cadStore = new CadFileStore(cadOptions, tempDirectory);
+    Equal(0, cadStore.List("default").Count, "CAD list starts empty");
+    var firstCad = await cadStore.AddAsync("default", "一层平面.dwg",
+        new MemoryStream([1, 2, 3, 4]), "checker", CancellationToken.None);
+    Equal("drawing.dwg", firstCad.File, "CAD physical name sanitized");
+    Equal("一层平面.dwg", firstCad.DisplayName, "CAD display name original");
+    var secondCad = await cadStore.AddAsync("default", "二层平面.dwg",
+        new MemoryStream([5, 6]), "checker", CancellationToken.None);
+    Equal("drawing-2.dwg", secondCad.File, "CAD name conflict de-duplicated");
+    Equal(2, cadStore.List("default").Count, "CAD index round trip");
+    await AssertThrowsAsync<ArgumentException>(async () =>
+        await cadStore.AddAsync("default", "evil.exe", new MemoryStream([1]), "checker", CancellationToken.None),
+        "CAD extension whitelist");
+    await AssertThrowsAsync<ArgumentException>(async () =>
+        await cadStore.AddAsync("default", "empty.pdf", Stream.Null, "checker", CancellationToken.None),
+        "CAD empty file rejected");
+    Equal(true, cadStore.Remove("default", firstCad.File), "CAD remove");
+    Equal(false, cadStore.Remove("default", firstCad.File), "CAD remove missing");
+    Equal(1, cadStore.List("default").Count, "CAD index after remove");
+    // CAD 测试目录是测试私有子树,用完即清;外层 finally 只处理根目录文件。
+    Directory.Delete(Path.Combine(tempDirectory, "projects"), recursive: true);
+    Console.WriteLine("PASS: CAD filename sanitizing, conflict de-dup, whitelist/empty rejection and index round trip.");
+
+    // 功能点注册表:All/Defaults 从 Catalog 派生,锁定约束由注册表声明。
+    Equal(ProjectFeatures.Catalog.Count, ProjectFeatures.All.Length, "Feature keys derive from catalog");
+    Equal(ProjectFeatures.Catalog.Count, ProjectFeatures.Defaults.Count, "Feature defaults derive from catalog");
+    Equal(true, ProjectFeatures.Catalog.Single(item => item.Key == ProjectFeatures.Twin).Locked,
+        "Twin feature locked by catalog");
+    Equal(PlatformPermissions.ManageConnections,
+        ProjectFeatures.Catalog.Single(item => item.Key == ProjectFeatures.Devices).Permission,
+        "Feature page permission from catalog");
+
+    // 模板清单的建模/主题默认值:合法则加载,非法在启动期直接拒绝。
+    string WriteTemplate(string code, string modelJson, string? themeJson = null)
+    {
+        var directory = Path.Combine(tempDirectory, "webroot", "templates", code);
+        Directory.CreateDirectory(directory);
+        var theme = themeJson is null ? "" : $",\"theme\":{themeJson}";
+        File.WriteAllText(Path.Combine(directory, "manifest.json"),
+            $$"""{"code":"{{code}}","name":"模板 {{code}}","version":"1.0.0","model":{{modelJson}}{{theme}}}""");
+        return Path.Combine(tempDirectory, "webroot");
+    }
+
+    var webRoot = WriteTemplate("tpl-model",
+        """{"floors":[{"level":1,"name":"一层"}],"zones":[{"key":"z-main","name":"主库区","floors":[1]}]}""",
+        """{"title":"演示仓"}""");
+    var templateStore = new TemplateStore(webRoot);
+    var templateManifest = templateStore.Get("tpl-model")!;
+    Equal(1, templateManifest.Model!.Floors!.Count, "Template model loaded");
+    Equal("演示仓", templateManifest.Theme!["title"]!.GetValue<string>(), "Template theme loaded");
+    WriteTemplate("tpl-bad-model",
+        """{"floors":[{"level":1,"name":"一层"}],"zones":[{"key":"z-bad","name":"B","floors":[9]}]}""");
+    Throws<InvalidOperationException>(() => new TemplateStore(webRoot), "Template model reference rejected");
+    WriteTemplate("tpl-bad-model",
+        """{"floors":[{"level":1,"name":"一层"}]}""",
+        $$"""{"title":"{{new string('x', 4100)}}"}""");
+    Throws<InvalidOperationException>(() => new TemplateStore(webRoot), "Template theme size rejected");
+    Directory.Delete(Path.Combine(tempDirectory, "webroot"), recursive: true);
+    Console.WriteLine("PASS: Feature catalog single-source metadata and template model/theme validation.");
+
+    // 导航注册表:页面集合装配分组,顺序稳定,落地页不单独成组,未知页面有兜底分组。
+    var navPages = new List<ProjectPage>
+    {
+        new(ProjectFeatures.Twin, "三维现场", "/p/demo"),
+        new(ProjectFeatures.Devices, "设备连接", "/p/demo/devices"),
+        new(ProjectFeatures.Simulator, "模拟 PLC", "/p/demo/simulator"),
+        new("integrations", "集成互联", "/p/demo/integrations"),
+        new("admin", "项目管理", "/p/demo/admin"),
+        new("x:Overview", "项目概览", "/p/demo/x/Overview", Custom: true)
+    };
+    var navGroups = ProjectNavigation.Build(navPages);
+    Equal(4, navGroups.Count, "Navigation groups assembled");
+    Equal("connections", navGroups[0].Key, "Navigation order: connections first");
+    Equal(2, navGroups[0].Items.Count, "Connections group keeps both pages");
+    Equal("真实 PLC", navGroups[0].Items[0].Title, "Navigation item title from registry");
+    Equal("模拟 PLC", navGroups[0].Items[1].Title, "Navigation item order inside group");
+    Equal("custom", navGroups[3].Key, "Custom pages group last");
+    Equal("项目定制", navGroups[3].Items[0].Description, "Custom page description");
+    Equal("", navGroups[3].Items[0].Short, "Custom page summary has no short label");
+    Equal(0, ProjectNavigation.Build([new(ProjectFeatures.Twin, "三维现场", "/p/demo")]).Count,
+        "Landing page does not create a nav group");
+    var unknownGroup = ProjectNavigation.Build([new("report", "报表", "/p/demo/report")]).Single();
+    Equal("more", unknownGroup.Key, "Unregistered page falls back to more group");
+    Equal("/p/demo/report", unknownGroup.Items.Single().Path, "Unknown page keeps its path");
+    Console.WriteLine("PASS: Navigation registry grouping, ordering, empty-group and unknown-page fallback.");
 }
 finally
 {
@@ -322,6 +587,200 @@ finally
 
 Console.WriteLine("PASS: TC 29-point decoding, endianness, UInt32 range, reserved gap, shifted addresses, strict validation and custom profiles.");
 
+RunModelingContractChecks(root);
+Console.WriteLine("PASS: SceneDocument/坐标/身份契约校验、逆变换与控制点报告。");
+
+static void RunModelingContractChecks(string root)
+{
+    var fixtures = Path.Combine(root, "tests", "fixtures", "modeling");
+    JsonNode Load(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, name)))!;
+
+    var valid = SceneDocumentValidator.Validate(Load("scene-valid.json"), "default");
+    Equal("pass", valid.Report.Status, "Valid scene document passes");
+    Equal(4, valid.Document!.Objects.Count, "Valid scene keeps all objects");
+    Equal(2, valid.Document.Floors.Count, "Valid scene floors");
+    Equal("*", valid.Document.Objects.Single(item => item.Kind == "crane").Floor, "Cross-floor crane keeps * floor");
+    Equal("default:1:conveyor:1028", valid.Document.Objects[0].Id, "Identity format preserved");
+    Equal("legacy-layout", valid.Document.Source!.Kind, "Source kind parsed");
+
+    var duplicate = SceneDocumentValidator.Validate(Load("scene-invalid-duplicate.json"), "default");
+    Equal("fail", duplicate.Report.Status, "Duplicate scene rejected");
+    True(duplicate.Document is null, "Rejected scene must not produce a document");
+    True(duplicate.Report.Issues.Any(issue => issue.Code == "SCENE_DUPLICATE"), "Duplicate ID reported");
+    True(duplicate.Report.Issues.Any(issue => issue.Code == "SCENE_CROSS_FLOOR_DUPLICATE"),
+        "Cross-floor crane instantiated twice reported");
+
+    var identity = SceneDocumentValidator.Validate(Load("scene-invalid-identity.json"), "default");
+    Equal("fail", identity.Report.Status, "Identity violations rejected");
+    True(identity.Report.Issues.Any(issue => issue.Code == "SCENE_OBJECT_ID"), "Malformed stable ID reported");
+    True(identity.Report.Issues.Any(issue => issue.Code == "SCENE_OBJECT_FLOOR"), "Floor/ID mismatch reported");
+    True(identity.Report.Issues.Any(issue => issue.Code == "SCENE_OBJECT_TEMPLATE"), "Template version format reported");
+    True(identity.Report.Issues.Any(issue => issue.Code == "SCENE_SIZE"), "Non-positive size reported");
+
+    var crs = SceneDocumentValidator.Validate(Load("scene-invalid-crs.json"), "default");
+    Equal("fail", crs.Report.Status, "Invalid CRS rejected");
+    True(crs.Report.Issues.Any(issue => issue.Code == "SCENE_CRS"), "Unsupported cad unit reported");
+    True(crs.Report.Issues.Any(issue => issue.Code == "SCENE_FLOORS"), "Empty floor list reported");
+
+    var mismatch = SceneDocumentValidator.Validate(Load("scene-valid.json"), "demo");
+    Equal("fail", mismatch.Report.Status, "Cross-project document rejected");
+    True(mismatch.Report.Issues.Any(issue => issue.Code == "SCENE_PROJECT_MISMATCH"), "Project mismatch reported");
+
+    // 坐标契约：CAD(mm) → 世界(m)，含 90° yaw、平移与楼层标高，逆变换必须回到原点。
+    var system = SceneCoordinates.CreateCrs("mm", 0.001, 90, new ScenePoint(10, 0, -4), 10);
+    var world = SceneCoordinates.CadToWorld(new ScenePoint(1000, 2000, 500), system);
+    Equal(10 - 2.0, Math.Round(world.X, 6), "90° yaw maps CAD +Y to world -X");
+    Equal(10.5, Math.Round(world.Y, 6), "Floor elevation and CAD Z both apply");
+    Equal(-5.0, Math.Round(world.Z, 6), "90° yaw maps CAD +X to world -Z");
+    var back = SceneCoordinates.WorldToCad(world, system);
+    Equal(1000.0, Math.Round(back.X, 6), "Inverse transform recovers CAD X");
+    Equal(2000.0, Math.Round(back.Y, 6), "Inverse transform recovers CAD Y");
+    Equal(500.0, Math.Round(back.Z, 6), "Inverse transform recovers CAD Z");
+
+    var quaternion = SceneCoordinates.YawQuaternion(90);
+    Equal(0.0, Math.Round(quaternion.X, 6), "Yaw quaternion x");
+    Equal(Math.Round(Math.Sqrt(0.5), 6), Math.Round(quaternion.Y, 6), "Yaw quaternion y (three.js order)");
+    Equal(0.0, Math.Round(quaternion.Z, 6), "Yaw quaternion z");
+    Equal(Math.Round(Math.Sqrt(0.5), 6), Math.Round(quaternion.W, 6), "Yaw quaternion w");
+
+    // 控制点：3mm 内通过，10mm 失败，无控制点必须是 unverified 而不是 pass。
+    var identityCrs = SceneCoordinates.CreateCrs();
+    var passing = SceneCoordinates.CheckControlPoints(
+        [new ControlPointPair("A", new ScenePoint(0, 0, 0), new ScenePoint(0.003, 0, 0))], identityCrs);
+    Equal("pass", passing.Status, "Deviation within tolerance passes");
+    Equal(0.003, Math.Round(passing.MaxDeviation, 6), "Max deviation reported");
+    var failing = SceneCoordinates.CheckControlPoints(
+        [new ControlPointPair("A", new ScenePoint(0, 0, 0), new ScenePoint(0.01, 0, 0))], identityCrs);
+    Equal("fail", failing.Status, "Deviation over tolerance fails");
+    Equal("unverified", SceneCoordinates.CheckControlPoints([], identityCrs).Status,
+        "No control points is unverified");
+
+    // 身份规则：跨层机构不带楼层，来源编号规范化后大小写无关，重复审计必须能发现。
+    Equal("default:*:crane:TC01", ObjectIdentity.CrossFloorId("default", "crane", "tc01"),
+        "Cross-floor crane ID normalizes source");
+    Equal("default:1:conveyor:1028", ObjectIdentity.Build("default", 1, "conveyor", " 1028 "),
+        "Identity built from drawing number");
+    Equal("1", ObjectIdentity.Require("default:1:conveyor:1028").Floor, "Identity parsed");
+    True(ObjectIdentity.Parse("default:1:robot:1028") is null, "Unknown kind rejected");
+    True(ObjectIdentity.Parse("default:1:conveyor") is null, "Incomplete identity rejected");
+    var audit = ObjectIdentity.Audit(valid.Document.Objects
+        .Append(valid.Document.Objects[0]).ToList());
+    True(!audit.Ok && audit.Duplicates.Count == 1, "Identity audit detects duplicates");
+
+    // 等价场景（由旧布局导出）必须能通过同一份校验器：这是新数据链路驱动旧场景的前提。
+    var equivalencePath = Path.Combine(root, "templates", "asrs-standard", "scene.json");
+    True(File.Exists(equivalencePath), "Equivalence scene document exists");
+    var equivalence = SceneDocumentValidator.Validate(
+        JsonNode.Parse(File.ReadAllText(equivalencePath))!, "default");
+    Equal("pass", equivalence.Report.Status, "Equivalence scene document passes validation");
+    Equal(159, equivalence.Document!.Objects.Count, "Equivalence scene object count");
+    Equal(152, equivalence.Document.Objects.Count(item => item.Kind == "conveyor"), "Conveyor count matches drawing");
+    Equal(5, equivalence.Document.Objects.Count(item => item.Kind == "crane"), "Five cross-floor cranes only");
+    True(equivalence.Document.Objects.Where(item => item.Kind == "crane").All(item => item.Floor == "*"),
+        "Cranes are not instantiated per floor");
+    Equal(10.0, equivalence.Document.Floors[1].Elevation, "Second floor elevation follows rack height");
+
+    // 空白会被折叠成横线，冒号等分隔符则会让身份歧义，必须直接拒绝。
+    Equal("1-028-X", ObjectIdentity.NormalizeSource("1 028 x"), "Whitespace collapses into dashes");
+    Throws<ArgumentException>(() => ObjectIdentity.NormalizeSource("10:28"), "Colon rejected in source number");
+
+    RunChangeSetChecks(Load("scene-valid.json"));
+}
+
+static void RunChangeSetChecks(JsonNode source)
+{
+    JsonObject Document() => (JsonObject)source.DeepClone();
+
+    JsonObject ChangeSet(string baseVersion, params (string Field, object? After)[] changes)
+    {
+        var entries = new JsonArray();
+        foreach (var (field, after) in changes)
+        {
+            entries.Add(new JsonObject
+            {
+                ["objectId"] = "default:1:rack:RA01",
+                ["field"] = field,
+                ["after"] = after is null ? null : JsonValue.Create(after)
+            });
+        }
+        return new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["projectCode"] = "default",
+            ["changeSetId"] = "cs-check",
+            ["baseVersion"] = baseVersion,
+            ["idempotencyKey"] = "check-key-0001",
+            ["author"] = "checker",
+            ["changes"] = entries
+        };
+    }
+
+    var document = Document();
+    var valid = ChangeSetApplier.Apply(document, ChangeSet("draft-1",
+        ("size.height", 10.5), ("params.levels", 5), ("yawDeg", 90)), "default");
+    True(valid.Ok, "Valid changeset applies");
+    Equal(3, valid.Applied, "Applied change count");
+    var rack = valid.Document!["objects"]!.AsArray()
+        .Select(node => node!.AsObject())
+        .First(item => item["id"]!.GetValue<string>() == "default:1:rack:RA01");
+    Equal(10.5, rack["size"]!["height"]!.GetValue<double>(), "Size field changed");
+    Equal(5, rack["params"]!["levels"]!.GetValue<int>(), "Param field changed");
+    Equal(90.0, rack["yawDeg"]!.GetValue<double>(), "Yaw changed");
+    // 变更后的文档仍必须通过结构校验（版本号未改，仍是 draft-1）。
+    Equal("pass", SceneDocumentValidator.Validate(valid.Document, "default").Report.Status,
+        "Changed document still validates");
+
+    var identity = ChangeSetApplier.Apply(document, ChangeSet("draft-1", ("id", "default:1:rack:RA99")), "default");
+    True(!identity.Ok && identity.Issues.Any(issue => issue.Code == "CHANGESET_FIELD"),
+        "Identity field change rejected");
+    var sourceField = ChangeSetApplier.Apply(document, ChangeSet("draft-1", ("source.drawingNo", "X")), "default");
+    True(!sourceField.Ok && sourceField.Issues.Any(issue => issue.Code == "CHANGESET_FIELD"),
+        "Source field change rejected");
+
+    var stale = ChangeSetApplier.Apply(document, ChangeSet("draft-0", ("yawDeg", 10)), "default");
+    True(!stale.Ok && stale.Issues.Any(issue => issue.Code == "CHANGESET_BASE"), "Base version mismatch rejected");
+
+    var missingObject = new JsonObject
+    {
+        ["schemaVersion"] = 1, ["projectCode"] = "default", ["changeSetId"] = "cs-check",
+        ["baseVersion"] = "draft-1", ["idempotencyKey"] = "check-key-0002", ["author"] = "checker",
+        ["changes"] = new JsonArray(new JsonObject
+        {
+            ["objectId"] = "default:1:rack:NOPE", ["field"] = "yawDeg", ["after"] = 1
+        })
+    };
+    var missing = ChangeSetApplier.Apply(document, missingObject, "default");
+    True(!missing.Ok && missing.Issues.Any(issue => issue.Code == "CHANGESET_OBJECT_MISSING"),
+        "Unknown object rejected");
+
+    var rangeSet = (JsonObject)ChangeSet("draft-1", ("size.height", 40)).DeepClone();
+    rangeSet["changes"]![0]!["allowedRange"] = new JsonArray(4, 20);
+    var range = ChangeSetApplier.Apply(document, rangeSet, "default");
+    True(!range.Ok && range.Issues.Any(issue => issue.Code == "CHANGESET_RANGE"), "Out-of-range value rejected");
+
+    var badType = (JsonObject)ChangeSet("draft-1", ("size.width", "wide")).DeepClone();
+    var typeIssue = ChangeSetApplier.Apply(document, badType, "default");
+    True(!typeIssue.Ok && typeIssue.Issues.Any(issue => issue.Code == "CHANGESET_VALUE"),
+        "Non-numeric size rejected");
+
+    var wrongProject = ChangeSetApplier.Apply(document, ChangeSet("draft-1", ("yawDeg", 0)), "demo");
+    True(!wrongProject.Ok && wrongProject.Issues.Any(issue => issue.Code == "CHANGESET_PROJECT"),
+        "Cross-project changeset rejected");
+
+    // 应用器不能修改传入的基线文档（不可变版本的前提）。
+    Equal("draft-1", document["version"]!.GetValue<string>(), "Base document untouched");
+    Equal(10.0, document["objects"]!.AsArray()
+        .Select(node => node!.AsObject())
+        .First(item => item["id"]!.GetValue<string>() == "default:1:rack:RA01")["size"]!["height"]!.GetValue<double>(),
+        "Base document value untouched");
+}
+
+static void True(bool condition, string label)
+{
+    if (!condition) throw new InvalidOperationException($"{label}: expected true.");
+}
+
+
 static void Equal<T>(T expected, T actual, string label)
 {
     if (!EqualityComparer<T>.Default.Equals(expected, actual))
@@ -331,6 +790,13 @@ static void Equal<T>(T expected, T actual, string label)
 static void Throws<T>(Action action, string label) where T : Exception
 {
     try { action(); }
+    catch (T) { return; }
+    throw new InvalidOperationException($"{label}: expected {typeof(T).Name}.");
+}
+
+static async Task AssertThrowsAsync<T>(Func<Task> action, string label) where T : Exception
+{
+    try { await action(); }
     catch (T) { return; }
     throw new InvalidOperationException($"{label}: expected {typeof(T).Name}.");
 }

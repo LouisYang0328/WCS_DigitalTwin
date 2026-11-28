@@ -5,11 +5,10 @@
   const navigation = document.querySelector('nav.module-nav');
   if (!navigation || window.WcsModuleNavigation) return;
 
-  const modules = [...navigation.querySelectorAll('details.nav-module')];
-  const floorTabs = document.getElementById('floorTabs');
-  const viewButtons = document.getElementById('viewBtns');
-  const displaySummary = document.getElementById('displayModuleSummary');
-  const displayLabel = displaySummary?.querySelector('[data-display-label]');
+  // Modules are rendered on demand (capabilities arrive after login), so the list
+  // is re-collected on demand instead of being frozen at load time.
+  const bound = new WeakSet();
+  let modules = [];
   let syncQueued = false;
 
   function summaryFor(module) {
@@ -28,17 +27,24 @@
   }
 
   function closeAll() {
-    modules.forEach(module => closeModule(module));
+    for (const module of modules) closeModule(module);
+  }
+
+  function controls() {
+    return [document.getElementById('floorTabs'), document.getElementById('viewBtns')];
   }
 
   function syncDisplay() {
-    for (const group of [floorTabs, viewButtons]) {
+    for (const group of controls()) {
       if (!group) continue;
       for (const button of group.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.classList.contains('on')));
       }
     }
+    const displayLabel = document.getElementById('displayModuleSummary')
+      ?.querySelector('[data-display-label]');
     if (!displayLabel) return;
+    const [floorTabs, viewButtons] = controls();
     const floor = floorTabs?.querySelector('button.on[data-mode]');
     const view = viewButtons?.querySelector('button.on[data-view]');
     const floorLabel = floor ? ({ 1: '一层', 2: '二层', 3: '双层' })[floor.dataset.mode] || floor.textContent.trim() : '';
@@ -55,7 +61,9 @@
 
   // Native summary activation continues to handle pointer, Enter and Space.
   // Toggle events also cover details opened programmatically by a page.
-  for (const module of modules) {
+  function bind(module) {
+    if (bound.has(module)) return;
+    bound.add(module);
     summaryFor(module)?.addEventListener('click', () => {
       if (!module.open) for (const other of modules) if (other !== module) closeModule(other);
     });
@@ -65,6 +73,15 @@
     });
     syncExpanded(module);
   }
+
+  function refresh() {
+    const found = [...navigation.querySelectorAll('details.nav-module')];
+    modules = found;
+    for (const module of found) bind(module);
+    return found;
+  }
+
+  refresh();
   const initiallyOpen = modules.find(module => module.open);
   if (initiallyOpen) for (const module of modules) if (module !== initiallyOpen) closeModule(module);
 
@@ -72,7 +89,7 @@
     if (!(event.target instanceof Element)) return;
     const target = event.target;
     const module = target.closest('details.nav-module');
-    if (!module || !modules.includes(module)) {
+    if (!module || !navigation.contains(module)) {
       closeAll();
       return;
     }
@@ -85,19 +102,20 @@
 
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    const module = modules.find(item => item.open);
+    const module = refresh().find(item => item.open);
     if (!module) return;
     event.preventDefault();
     event.stopPropagation();
     closeModule(module, true);
   }, true);
 
-  // Watch only the scene's existing control groups. No scene state, polling,
-  // document-wide mutation observation or PLC requests are needed here.
-  const observer = new MutationObserver(queueDisplaySync);
-  for (const group of [floorTabs, viewButtons]) {
-    if (group) observer.observe(group, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  }
+  // Structural changes cover late-rendered modules; the scene's existing control
+  // groups are watched for class changes only. No scene state or PLC polling.
+  const observer = new MutationObserver(() => {
+    refresh();
+    queueDisplaySync();
+  });
+  observer.observe(navigation, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   syncDisplay();
 
   window.WcsModuleNavigation = Object.freeze({ syncDisplay, closeAll });

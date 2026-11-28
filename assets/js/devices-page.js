@@ -291,7 +291,7 @@ window.WcsPages.initDevices = () => {
     const qualityMessage = retained
       ? `当前显示上次成功值${block.isStale ? '，数据已过期' : ''}；请核对采集状态与时间。`
       : !block.hasData ? '尚无设备实测数据。' : '显示最近一次成功采样值。';
-    const qualityStrip = `<div class="quality-strip${retained ? ' retained' : ''}"><span class="quality-badge quality-${esc(quality)}">数据质量 · ${esc(qualityNames[quality] || quality)}</span><span>最近成功 ${formatTimestamp(block.lastReadAt)}</span><a class="text-btn" href="api/s7/devices/${encodeURIComponent(detail.id)}/tags" target="_blank" rel="noopener">点位 JSON ↗</a></div>`;
+    const qualityStrip = `<div class="quality-strip${retained ? ' retained' : ''}"><span class="quality-badge quality-${esc(quality)}">数据质量 · ${esc(qualityNames[quality] || quality)}</span><span>最近成功 ${formatTimestamp(block.lastReadAt)}</span><a class="text-btn" href="${window.WcsApi.withProject(`api/s7/devices/${encodeURIComponent(detail.id)}/tags`)}" target="_blank" rel="noopener">点位 JSON ↗</a></div>`;
     const dataNotice = `<div class="${retained ? 'retained-callout' : 'data-note'}" role="status">${esc(qualityMessage)}</div>`;
     let content;
     if (block.decoder !== 'raw') {

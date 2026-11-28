@@ -41,6 +41,17 @@ function initialState() {
       x: 0,
       z: 0,
       nearby: []
+    },
+    // 草稿预览：active=预览中；objects/byKind 为该场景文档的对象统计，
+    // warnings 里包含未知模板降级为占位的对象，建模页需原样展示而不是隐藏。
+    preview: {
+      active: false,
+      sceneId: null,
+      version: null,
+      objects: 0,
+      byKind: {},
+      placeholders: 0,
+      warnings: []
     }
   };
 }

@@ -61,6 +61,32 @@ public sealed class SecurityOptions
     public string BootstrapAdminPassword { get; set; } = "0000";
 }
 
+public static class PlatformModes
+{
+    public const string Workbench = "Workbench";
+    public const string Runtime = "Runtime";
+
+    public static readonly string[] All = [Workbench, Runtime];
+}
+
+/// <summary>
+/// 运行模式:Workbench(开发本机,开放模拟器/原始字节/配置变更等调试能力)
+/// 与 Runtime(生产上线,dev 端点不挂载、模拟器不启动)。默认 Runtime,
+/// 本机通过 appsettings.Local.json 或 Platform__Mode 环境变量切到 Workbench。
+/// </summary>
+public sealed class PlatformOptions
+{
+    public string Mode { get; set; } = PlatformModes.Runtime;
+
+    public bool IsWorkbench => string.Equals(Mode, PlatformModes.Workbench, StringComparison.OrdinalIgnoreCase);
+
+    public void Validate()
+    {
+        if (!PlatformModes.All.Contains(Mode, StringComparer.OrdinalIgnoreCase))
+            throw new ArgumentException("Platform:Mode 只能是 Workbench 或 Runtime。");
+    }
+}
+
 public static class PlatformRoles
 {
     public const string SuperAdmin = "super_admin";
@@ -75,4 +101,14 @@ public static class PlatformPolicies
     public const string Viewer = "PlatformViewer";
     public const string Engineer = "PlatformEngineer";
     public const string SuperAdmin = "PlatformSuperAdmin";
+    public const string Diagnostics = "PlatformDiagnostics";
+    public const string OpsConnect = "PlatformOpsConnect";
+    public const string ManageConnections = "PlatformManageConnections";
+    public const string ManageIntegrations = "PlatformManageIntegrations";
+    public const string ManageDashboard = "PlatformManageDashboard";
+    public const string ManageProjects = "PlatformManageProjects";
+    public const string ModelImport = "PlatformModelImport";
+    public const string ModelEdit = "PlatformModelEdit";
+    public const string ModelPublish = "PlatformModelPublish";
+    public const string DevSimulator = "PlatformDevSimulator";
 }

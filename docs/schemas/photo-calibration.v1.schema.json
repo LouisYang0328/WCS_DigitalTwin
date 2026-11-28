@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wcs.local/schemas/photo-calibration.v1.schema.json",
+  "title": "PhotoCalibration V1（P4 占位）",
+  "description": "照片标定契约占位：P1 只冻结字段形状与坐标约定，求解器、质量分级与证据渲染在 P4 实现。未知字段（如求解器版本、诊断）显式留空而不是编造；未填写的误差必须为 null，不得写 0。",
+  "type": "object",
+  "required": ["schemaVersion", "projectCode", "photoId", "sceneVersion"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "projectCode": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,31}$" },
+    "photoId": { "type": "string", "maxLength": 64 },
+    "sceneVersion": { "type": "string", "maxLength": 64, "description": "标定引用的场景版本；版本变化后标定不可直接复用" },
+    "image": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "originalHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "exifOrientation": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "derivedTransform": { "type": "string", "maxLength": 200, "description": "缩放/裁剪变换；K 必须随之更新" },
+        "capturedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "model": { "type": "string", "maxLength": 64 },
+        "intrinsics": {
+          "type": "object",
+          "required": ["fx", "fy", "cx", "cy"],
+          "additionalProperties": true,
+          "properties": {
+            "fx": { "type": "number" }, "fy": { "type": "number" },
+            "cx": { "type": "number" }, "cy": { "type": "number" },
+            "width": { "type": "integer" }, "height": { "type": "integer" }
+          }
+        },
+        "distortion": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "model": { "enum": ["none", "brown-conrady"] },
+            "coefficients": { "type": "array", "items": { "type": "number" }, "maxItems": 8 }
+          }
+        },
+        "pose": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "convention": { "const": "opencv-camera-to-world" },
+            "rotation": { "type": "array", "items": { "type": "number" }, "minItems": 9, "maxItems": 9 },
+            "translation": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+          }
+        }
+      }
+    },
+    "points": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "solve": { "type": "array", "items": { "type": "object" }, "description": "参与求解的 2D–3D 对应点，不计入独立验证" },
+        "validate": { "type": "array", "items": { "type": "object" }, "description": "独立验证点，不参与求解或参数拟合" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "reprojectionMedianPx": { "type": ["number", "null"] },
+        "reprojectionP95Px": { "type": ["number", "null"] },
+        "worldMedianMm": { "type": ["number", "null"] },
+        "sampleCount": { "type": ["integer", "null"] },
+        "status": { "enum": ["unverified", "pass", "fail", "degenerate"] }
+      }
+    },
+    "evidenceLevel": { "enum": ["E0", "E1", "E2"] },
+    "solver": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string", "maxLength": 64 },
+        "version": { "type": "string", "maxLength": 32 }
+      }
+    },
+    "note": { "type": "string", "maxLength": 400 }
+  }
+}

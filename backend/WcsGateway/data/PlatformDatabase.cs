@@ -82,9 +82,9 @@ public sealed class PlatformDatabase
     {
         var roles = new[]
         {
-            (PlatformRoles.SuperAdmin, "超级管理员", new[] { "view:twin", "view:dashboard", "manage:connections", "manage:dashboard", "manage:users" }),
-            (PlatformRoles.Engineer, "运维工程师", new[] { "view:twin", "view:dashboard", "manage:connections", "manage:dashboard" }),
-            (PlatformRoles.Viewer, "客户视图", new[] { "view:twin", "view:dashboard" })
+            (PlatformRoles.SuperAdmin, "超级管理员", PermissionCatalog.SuperAdminPermissions),
+            (PlatformRoles.Engineer, "运维工程师", PermissionCatalog.EngineerPermissions),
+            (PlatformRoles.Viewer, "客户视图", PermissionCatalog.ViewerPermissions)
         };
         foreach (var (id, label, permissions) in roles)
         {
@@ -117,6 +117,27 @@ public sealed class PlatformDatabase
             """, db);
         dashboard.Parameters.AddWithValue("@panels", DashboardDefaults.PanelsJson);
         await dashboard.ExecuteNonQueryAsync(cancellationToken);
+
+        // 默认项目承接现有单项目行为:三维/看板/设备/模拟器功能点全开。
+        await using var project = new MySqlCommand("""
+            INSERT IGNORE INTO projects
+            (id, code, name, customer, template, features_json, theme_json, active, created_at, updated_at)
+            VALUES (@id, 'default', 'WCS 数字孪生', '', 'asrs-standard@1', @features, NULL, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+            """, db);
+        project.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
+        project.Parameters.AddWithValue("@features", JsonSerializer.Serialize(ProjectFeatures.Defaults));
+        await project.ExecuteNonQueryAsync(cancellationToken);
+
+        // 默认项目承接现有现场结构:两层单库区,与内置布局一致。
+        await using var model = new MySqlCommand("""
+            INSERT IGNORE INTO project_models (code, model_json, updated_by, updated_at)
+            VALUES ('default', @model, 'system', UTC_TIMESTAMP(6))
+            """, db);
+        model.Parameters.AddWithValue("@model", """
+            {"floors":[{"level":1,"name":"一层"},{"level":2,"name":"二层"}],
+             "zones":[{"key":"main","name":"主库区","floors":[1,2],"description":"5 巷道 · 共用 TC01–TC05"}]}
+            """);
+        await model.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static readonly string[] SchemaStatements =
@@ -188,7 +209,177 @@ public sealed class PlatformDatabase
           INDEX ix_audit_logs_time (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """,
-        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('001_platform_init', UTC_TIMESTAMP(6))"
+        """
+        CREATE TABLE IF NOT EXISTS projects (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          code VARCHAR(32) NOT NULL UNIQUE,
+          name VARCHAR(60) NOT NULL,
+          customer VARCHAR(60) NOT NULL DEFAULT '',
+          template VARCHAR(64) NOT NULL DEFAULT '',
+          features_json LONGTEXT NOT NULL,
+          theme_json LONGTEXT NULL,
+          active TINYINT(1) NOT NULL DEFAULT 1,
+          created_at DATETIME(6) NOT NULL,
+          updated_at DATETIME(6) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS project_models (
+          code VARCHAR(32) NOT NULL PRIMARY KEY,
+          model_json LONGTEXT NOT NULL,
+          updated_by VARCHAR(32) NOT NULL,
+          updated_at DATETIME(6) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        // 建模资产:CAD/照片原件只登记元数据,文件落 data/projects/{code}/modeling/(不经静态路径)。
+        """
+        CREATE TABLE IF NOT EXISTS model_assets (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          kind VARCHAR(16) NOT NULL,
+          display_name VARCHAR(120) NOT NULL,
+          file_name VARCHAR(120) NOT NULL,
+          size_bytes BIGINT NOT NULL,
+          sha256 CHAR(64) NOT NULL,
+          content_type VARCHAR(80) NOT NULL DEFAULT '',
+          storage_path VARCHAR(300) NOT NULL,
+          uploaded_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          INDEX ix_model_assets_project (project_code, created_at),
+          INDEX ix_model_assets_hash (project_code, sha256)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        // 建模作业:attempt/租约/心跳字段保证"迟到结果不能覆盖有效结果"。
+        """
+        CREATE TABLE IF NOT EXISTS model_jobs (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          asset_id CHAR(36) NULL,
+          kind VARCHAR(24) NOT NULL,
+          status VARCHAR(24) NOT NULL,
+          attempt INT NOT NULL DEFAULT 0,
+          progress INT NOT NULL DEFAULT 0,
+          stage VARCHAR(40) NOT NULL DEFAULT '',
+          cancel_requested TINYINT(1) NOT NULL DEFAULT 0,
+          lease_until DATETIME(6) NULL,
+          worker VARCHAR(64) NULL,
+          input_json LONGTEXT NULL,
+          output_json LONGTEXT NULL,
+          error_json LONGTEXT NULL,
+          created_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          updated_at DATETIME(6) NOT NULL,
+          INDEX ix_model_jobs_project_status (project_code, status, created_at),
+          INDEX ix_model_jobs_lease (status, lease_until)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('001_platform_init', UTC_TIMESTAMP(6))",
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('002_projects', UTC_TIMESTAMP(6))",
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('003_project_models', UTC_TIMESTAMP(6))",
+        // 场景版本:不可变文档 + 发布指针;变更集单独留痕,幂等键唯一。
+        """
+        CREATE TABLE IF NOT EXISTS model_scenes (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          scene_id VARCHAR(64) NOT NULL,
+          version VARCHAR(64) NOT NULL,
+          parent_version VARCHAR(64) NULL,
+          status VARCHAR(16) NOT NULL,
+          doc_json LONGTEXT NOT NULL,
+          doc_hash CHAR(64) NOT NULL,
+          object_count INT NOT NULL DEFAULT 0,
+          source_job_id CHAR(36) NULL,
+          created_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          published_at DATETIME(6) NULL,
+          UNIQUE KEY uk_model_scenes_version (project_code, scene_id, version),
+          INDEX ix_model_scenes_head (project_code, scene_id, created_at),
+          INDEX ix_model_scenes_status (project_code, scene_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS model_changesets (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          scene_id VARCHAR(64) NOT NULL,
+          idempotency_key VARCHAR(128) NOT NULL,
+          change_set_id VARCHAR(64) NOT NULL,
+          base_version VARCHAR(64) NOT NULL,
+          result_version VARCHAR(64) NULL,
+          status VARCHAR(16) NOT NULL,
+          report_json LONGTEXT NULL,
+          created_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          UNIQUE KEY uk_model_changesets_key (project_code, scene_id, idempotency_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('004_modeling', UTC_TIMESTAMP(6))",
+        // 设备绑定:一个场景对象一条绑定,业务编号在同一场景内唯一。
+        """
+        CREATE TABLE IF NOT EXISTS model_bindings (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          scene_id VARCHAR(64) NOT NULL,
+          object_id VARCHAR(80) NOT NULL,
+          business_code VARCHAR(40) NOT NULL,
+          gateway_id VARCHAR(64) NULL,
+          protocol VARCHAR(16) NOT NULL DEFAULT 'none',
+          source_drawing_no VARCHAR(32) NULL,
+          calibration_id VARCHAR(64) NULL,
+          status VARCHAR(16) NOT NULL DEFAULT 'draft',
+          notes VARCHAR(200) NOT NULL DEFAULT '',
+          revision INT NOT NULL DEFAULT 1,
+          updated_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          updated_at DATETIME(6) NOT NULL,
+          UNIQUE KEY uk_model_bindings_object (project_code, scene_id, object_id),
+          UNIQUE KEY uk_model_bindings_business (project_code, scene_id, business_code),
+          INDEX ix_model_bindings_project (project_code, scene_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('005_scene_versions', UTC_TIMESTAMP(6))",
+        // 照片标定(P4)与 AI 提案(P5):提案只能进入待审批,不能直接改版本。
+        """
+        CREATE TABLE IF NOT EXISTS photo_calibrations (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          scene_id VARCHAR(64) NOT NULL,
+          scene_version VARCHAR(64) NOT NULL,
+          photo_asset_id CHAR(36) NULL,
+          status VARCHAR(16) NOT NULL,
+          evidence_level VARCHAR(4) NOT NULL,
+          calibration_json LONGTEXT NOT NULL,
+          median_px DOUBLE NULL,
+          p95_px DOUBLE NULL,
+          world_median_mm DOUBLE NULL,
+          sample_count INT NOT NULL DEFAULT 0,
+          created_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          INDEX ix_photo_calibrations_scene (project_code, scene_id, scene_version)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS ai_proposals (
+          id CHAR(36) NOT NULL PRIMARY KEY,
+          project_code VARCHAR(32) NOT NULL,
+          scene_id VARCHAR(64) NOT NULL,
+          base_version VARCHAR(64) NOT NULL,
+          status VARCHAR(16) NOT NULL,
+          provider VARCHAR(32) NOT NULL,
+          model VARCHAR(64) NOT NULL DEFAULT '',
+          changeset_json LONGTEXT NOT NULL,
+          rationale LONGTEXT NULL,
+          created_by VARCHAR(32) NOT NULL,
+          created_at DATETIME(6) NOT NULL,
+          decided_by VARCHAR(32) NULL,
+          decided_at DATETIME(6) NULL,
+          result_version VARCHAR(64) NULL,
+          error_json LONGTEXT NULL,
+          INDEX ix_ai_proposals_scene (project_code, scene_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('006_model_bindings', UTC_TIMESTAMP(6))",
+        "INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES ('007_photo_ai', UTC_TIMESTAMP(6))"
     ];
 }
 
@@ -204,7 +395,8 @@ public static class DashboardDefaults
         ("device-state", "设备运行状态", 6),
         ("cell-data", "库位数据", 7),
         ("alarm-data", "报警数据", 8),
-        ("alarm-reasons", "报警成因 TOP5", 9)
+        ("alarm-reasons", "报警成因排行", 9),
+        ("capacity-pressure", "库容压力", 10)
     ];
 
     public static string PanelsJson => JsonSerializer.Serialize(Panels.Select(panel => new
