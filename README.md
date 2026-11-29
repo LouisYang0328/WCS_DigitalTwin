@@ -6,13 +6,13 @@
 
 | 分支 | IDE 入口 | 修改范围 |
 | --- | --- | --- |
-| `frontend` | Visual Studio 2022 打开 `web/WcsFrontend.sln` | `web/src/` 的 Vue 界面和 `assets/` 的三维资源 |
+| `frontend` | Visual Studio Code 打开前端工作目录的根文件夹 | `web/src/` 的 Vue 界面和 `assets/` 的三维资源 |
 | `backend` | Rider 打开 `backend/WcsBackend.sln` | `backend/WcsGateway/` 的 C# 网关、`sql/` 的数据库脚本和 `services/` 的模型 Worker |
 | `main` | 在仓库根目录运行 `.\start.ps1` | 集成前端与后端，保留完整可构建版本 |
 
 在 Rider 选择 **WcsGateway** 启动配置并运行。开发网关在 `http://127.0.0.1:5081` 以 Workbench 模式运行，本机数据库等连接信息可在后端工作目录的 `backend/WcsGateway/appsettings.Local.json` 中配置。需要重新使用已有本机配置时，在两个工作目录之间手动复制该文件，Git 会忽略它。
 
-在 Visual Studio 将 **WcsFrontend** 设为启动项目，按 F5 启动 Vite 并打开 Edge。前端地址为 `http://127.0.0.1:5173`，API、模板和项目运行资源由 Vite 转发到开发网关。网关改端口时，在前端的 `web/.env.local` 里设置 `WCS_GATEWAY_URL=http://127.0.0.1:5082`（端口按实际填写），然后重启 Vite。
+在 VS Code 用「打开文件夹」选择 `frontend` 工作目录的根文件夹。第一次运行前，在终端执行 `npm --prefix web ci`。然后在「运行和调试」选择 **WCS Frontend (Edge)** 并按 **F5**，VS Code 会启动 Vite 并打开 Edge。前端地址为 `http://127.0.0.1:5173`，API、模板和项目运行资源由 Vite 转发到开发网关。网关改端口时，在前端的 `web/.env.local` 里设置 `WCS_GATEWAY_URL=http://127.0.0.1:5082`（端口按实际填写），然后重启 Vite。
 
 在每个 IDE 的工作目录中手工编辑并提交。前后端分支均从主干创建，保留依赖和共享资源，便于构建和联调。分别推送 `frontend`、`backend`，并对 `main` 提 PR。PR 合并后，可在各开发工作目录执行 `git fetch origin` 和 `git merge --ff-only origin/main`，将分支同步到新的集成基线。
 

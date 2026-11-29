@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "WCS Frontend (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://127.0.0.1:5173",
+      "webRoot": "${workspaceFolder}/web",
+      "pathMapping": {
+        "/assets": "${workspaceFolder}/assets"
+      },
+      "preLaunchTask": "WCS: Start Vite"
+    }
+  ]
+}
