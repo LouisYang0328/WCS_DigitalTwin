@@ -45,7 +45,7 @@ const rowZ = index => aisleZ(Math.floor(index / 2)) + (index % 2 ? ROW_OFF : -RO
 
 function loadLayout() {
   const file = path.join(root, 'templates/asrs-standard/layout.js');
-  const source = fs.readFileSync(file, 'utf8');
+  const source = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const sandbox = { window: {} };
   vm.runInNewContext(source, sandbox, { filename: 'layout.js' });
   const layout = sandbox.window.WCS_CONVEYOR_LAYOUT;
@@ -177,7 +177,7 @@ function main() {
   const target = path.join(root, 'templates/asrs-standard/scene.json');
   const text = JSON.stringify(document, null, 2) + '\n';
   if (process.argv.includes('--check')) {
-    const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
+    const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n') : '';
     if (current !== text) {
       console.error('scene.json 与生成结果不一致，请运行 node tools/modeling/build-scene-document.cjs 更新。');
       process.exit(1);
