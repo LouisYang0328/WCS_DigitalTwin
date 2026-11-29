@@ -2,9 +2,30 @@
 
 本工程包含三维演示、PLC 设备配置页和 ASP.NET Core 8 S7 网关。选用 TC 模板，填写 PLC IP 和设备名称，即可建立连接并读取文档中的堆垛机反馈点。端口、CPU、Rack、Slot、DB 编号和起始字节均可按现场修改。
 
+## 本地开发
+
+| 分支 | IDE 入口 | 修改范围 |
+| --- | --- | --- |
+| `frontend` | Visual Studio 2022 打开 `web/WcsFrontend.sln` | `web/src/` 的 Vue 界面和 `assets/` 的三维资源 |
+| `backend` | Rider 打开 `backend/WcsBackend.sln` | `backend/WcsGateway/` 的 C# 网关、`sql/` 的数据库脚本和 `services/` 的模型 Worker |
+| `main` | 在仓库根目录运行 `.\start.ps1` | 集成前端与后端，保留完整可构建版本 |
+
+在 Rider 选择 **WcsGateway** 启动配置并运行。开发网关在 `http://127.0.0.1:5081` 以 Workbench 模式运行，本机数据库等连接信息可在后端工作目录的 `backend/WcsGateway/appsettings.Local.json` 中配置。需要重新使用已有本机配置时，在两个工作目录之间手动复制该文件，Git 会忽略它。
+
+在 Visual Studio 将 **WcsFrontend** 设为启动项目，按 F5 启动 Vite 并打开 Edge。前端地址为 `http://127.0.0.1:5173`，API、模板和项目运行资源由 Vite 转发到开发网关。网关改端口时，在前端的 `web/.env.local` 里设置 `WCS_GATEWAY_URL=http://127.0.0.1:5082`（端口按实际填写），然后重启 Vite。
+
+在每个 IDE 的工作目录中手工编辑并提交。前后端分支均从主干创建，保留依赖和共享资源，便于构建和联调。分别推送 `frontend`、`backend`，并对 `main` 提 PR。PR 合并后，可在各开发工作目录执行 `git fetch origin` 和 `git merge --ff-only origin/main`，将分支同步到新的集成基线。
+
+可以用 Git worktree 让三个分支同时打开。下面的命令适用于已经有两个本地开发分支、且尚未建立独立工作目录的仓库：
+
+```powershell
+git worktree add ../WCS_DigitalTwin-frontend frontend
+git worktree add ../WCS_DigitalTwin-backend backend
+```
+
 ## 启动与接入
 
-需要 .NET 8 SDK 或兼容 SDK；前端构建另需 Node.js 18+（没有 Node 时跳过构建，直接使用 `app/` 中已有产物，没有产物则回退旧版单页）。
+需要 .NET 8 SDK 或兼容 SDK；前端构建另需 Node.js 18+。`app/` 是本地构建产物，新检出的工作目录需先构建一次 SPA。现场可在开发机先构建并带上 `app/`，再使用 `-SkipWebBuild`。找不到 SPA 产物时网关回退到旧版单页。
 
 ```powershell
 .\start.ps1
@@ -28,7 +49,32 @@
 | 运维工程师 `engineer` | 客户能力 + 设备诊断、连接启停、看板配置；Workbench 模式下再加模拟 PLC 与连接配置变更 | 后端/自动化维护人员 |
 | 超级管理员 `super_admin` | 工程师能力 + 用户创建、停用、角色与密码重置 | 系统管理员 |
 
-权限按细粒度标识下发（`view:twin`、`view:dashboard`、`diagnostics:read`、`ops:connect`、`manage:connections`、`manage:dashboard`、`manage:users`、`dev:simulator`、`dev:rawbytes`、`dev:profiles`、`dev:config-io`），角色到权限的映射以 `backend/WcsGateway/data/PermissionCatalog.cs` 为唯一来源，登录时写入会话声明，服务端按声明鉴权。
+权限按细粒度标识下发（`view:twin`、`view:dashboard`、`diagnostics:read`、`ops:connect`、`manage:connections`、`manage:dashboard`、`manage:projects`、`manage:users`、`dev:simulator`、`dev:rawbytes`、`dev:profiles`、`dev:config-io`），角色到权限的映射以 `backend/WcsGateway/data/PermissionCatalog.cs` 为唯一来源，登录时写入会话声明，服务端按声明鉴权。
+
+### 多项目与功能点
+
+页面展示以项目为单位。`projects` 表注册每个项目（编码、名称、客户、模板引用、功能点、主题），`GET /api/projects/{code}/capabilities` 按 **项目功能点 × 用户权限 × 运行模式** 三方交集下发页面集合，前端据此渲染导航；项目间经顶栏切换器或 `/p/{code}` 路径切换。功能点当前有 `twin`（落地页，不可关闭）、`dashboard`、`devices`、`simulator`；项目管理接口要求 `manage:projects`。
+
+### 模板包与定制化
+
+模板是可复用的交付单元，目录为 `templates/{code}/`：
+
+```
+manifest.json      模板清单:编码/名称/版本、功能点默认、看板预置(标题/目标/面板)
+layout.js          可选,场景布局(三维平面图数据)
+mapping.js         可选,布局设备与 S7 点位的映射
+plc-profiles.json  可选,模板附加点位(合并进全局命名空间,标识冲突即启动失败)
+```
+
+资源按 **项目覆盖(`assets/projects/{code}/`)→ 模板 → 平台内置** 三层解析，`capabilities.scene` 下发最终 URL，引擎按当前项目装载；切换项目时若场景资源变化会整页重载（引擎全局不可热换）。项目创建时可引用模板（`template: "asrs-standard"`），功能点默认与看板预置随之种子；引用不存在的模板会被拒绝并列出可用模板。现有立体库即内置模板 `templates/asrs-standard/`。
+
+定制页面走约定目录 `web/src/projects/{项目编码}/pages/{Key}.vue`（Vue 组件，构建进 bundle、按需加载），并在项目主题里声明：
+
+```json
+{ "customPages": [{ "key": "Overview", "label": "项目概览", "permission": "view:twin" }] }
+```
+
+声明后页面出现在 `capabilities.pages`（`custom: true`），地址为 `/p/{code}/x/{Key}`，`permission` 可省略（登录即可见）。演示项目 `demo` 内置了一个 `Overview` 示例页。
 
 ### 运行模式:Workbench 与 Runtime
 
@@ -101,11 +147,12 @@ mysql -h <服务器地址> -u root -p < sql/001_platform_init.sql
 
 三维现场与工程页同属一个 SPA：切换路由不重载页面，三维引擎常驻后台并自动挂起渲染循环；楼层/视角/看板状态写入 URL hash（`#f=1&v=top&dash=1`），支持前进后退与深链分享。
 
-改前端界面时用开发模式，热更新直接生效（仍需网关提供 `/api`）：
+也可用终端调试前端。启动下方的网关命令，然后在另一个终端执行 npm 命令：
 
 ```powershell
-.\start.ps1 -SkipWebBuild      # 另开一个终端跑网关
-cd web; npm run dev            # 打开 http://localhost:5173
+dotnet run --project backend/WcsGateway
+npm --prefix web ci
+npm --prefix web run dev       # 打开 http://127.0.0.1:5173
 ```
 
 开发服务器会把 `/assets/*` 直接映射到仓库根目录，改样式或引擎脚本不用重新构建。
@@ -237,6 +284,78 @@ tests/                        解码/持久化、接口、真实 S7 协议模拟
 
 连接配置继续使用 v2 格式；旧版单 DB 数组会在成功校验后自动迁移。`appsettings.json` 可配置监听地址、设备配置路径、模板文件路径、连接/读取超时、重连间隔及过期阈值。相对路径以工程根目录为基准，也支持绝对路径；环境变量采用 `Gateway__ConfigFile`、`S7__ReadTimeoutMs` 等 .NET 配置格式。
 
+### AI 辅助建模（供应商可配置）
+
+建模工作台的 AI 能力走 **OpenAI 兼容 Chat Completions**，不绑定某一家：改 `Ai` 节点或 `Ai__*` 环境变量即可换厂商/模型。密钥只放服务端 gitignored 的 `backend/WcsGateway/appsettings.Local.json` 或环境变量；`capabilities.ai` 只下发 `enabled / provider / model / visionModel / supportsVision / supportsJsPatch`，不回显密钥。默认 `Enabled=false`，此时只跑离线启发式（朝向吸附），照片理解与 JS 补丁按钮会禁用。
+
+```json
+{
+  "Ai": {
+    "Enabled": true,
+    "Provider": "deepseek",
+    "Endpoint": "https://api.deepseek.com/chat/completions",
+    "ApiKey": "<本地填写，不要提交>",
+    "Model": "deepseek-flash",
+    "VisionModel": "",
+    "SupportsVision": true,
+    "SupportsJsonMode": true,
+    "TimeoutSeconds": 45,
+    "MaxChanges": 20,
+    "MaxImageBytes": 8388608
+  }
+}
+```
+
+换厂商只列差异项（其余保持默认）：
+
+| 场景 | Endpoint | Model | 需要调整 |
+| --- | --- | --- | --- |
+| DeepSeek（默认） | `https://api.deepseek.com/chat/completions` | `deepseek-flash` | 支持图像理解；`deepseek-chat` / `deepseek-reasoner` 已下线 |
+| OpenAI 兼容网关 | `https://<网关>/v1/chat/completions` | 网关模型名 | 不支持 `response_format` 时设 `SupportsJsonMode=false` |
+| 本地 vLLM / Ollama | `http://127.0.0.1:8000/v1/chat/completions` | 本地模型名 | 多数不支持图片，设 `SupportsVision=false` |
+| 纯文本强推理模型 | 同上 | 如 `deepseek-v4-pro` | 该模型不支持看图，照片提案会被直接拒绝 |
+
+环境变量优先级高于 Local 文件：`Ai__Enabled=true`、`Ai__ApiKey=...`、`Ai__Endpoint=...`、`Ai__Model=...`、`Ai__VisionModel=...`、`Ai__SupportsVision=false`、`Ai__SupportsJsonMode=false`。
+
+#### 前端项目级配置（推荐）
+
+建模工作台 →「AI 辅助」页签 →「AI 服务配置」可直接为**每个项目**填写服务商网址、模型、API Key 以及视觉模型 / 能力开关，不必改服务器配置文件：
+
+- 「服务商」下拉内置国内主流 OpenAI 兼容厂商（DeepSeek、通义千问、智谱 GLM、Kimi、火山方舟、腾讯混元），选中即自动填好网址、推荐模型与视觉 / JSON 能力开关，自建 vLLM 等选「自定义」手工填写；网址与模型名仍以厂商控制台为准，可随时修改。
+- 「模型」「视觉模型」都是**下拉 + 手动输入**：候选项随所选服务商变化（来自 `GET /api/ai/vendors` 的 `models` / `visionModels`），控制台出现新模型时在下拉里选「手动输入」即可填写；视觉模型留空表示复用主模型。
+- 配置按项目存 `backend/WcsGateway/data/projects/{code}/ai-config.json`（已 `.gitignore`，含密钥明文，只存服务端）；未填字段继承全局 `Ai` 配置，所以只填网址 / 模型 / Key 就能切换厂商。旧的 `appsettings.Local.json` 与 `Ai__*` 环境变量用法完全兼容，项目配置优先。
+- **Key 配置一次后不再回显**：接口只回 `hasApiKey` 与 `apiKeyMasked`（形如 `sk-****3f2a`）；输入框留空表示不修改，只有「清除密钥」才会移除。`capabilities.ai` 与配置响应都不含原始 Key。
+- 保存需 `manage:projects` 权限且处于 **Workbench** 模式（Runtime 下写入端点整组 404）；保存后立即局部刷新 `capabilities.ai`，照片 / 补丁按钮即时可用，无需重启网关或整页重载。
+- 「测试连接」**无需先保存**：只要 API Key 输入框有内容（或此前已保存过 Key）即可点击，后端把当前表单（含未保存的 Key、网址、模型）作为草稿叠加到已保存配置上发一条最小请求，返回模型、耗时与失败原因，不回显 Key、也不落盘；表单里什么都没填时才用已保存配置试连。
+- **对话日志目录**：项目问答的每条对话（成功、失败、超时）都记成 txt 文本日志。默认在项目目录下的 `backend/WcsGateway/data/projects/{code}/log/`（已 `.gitignore`），文件名 `ask-yyyy-MM-dd.txt`，**每天自动切到新文件、旧文件不再改动**。点「选择文件夹」可改为运行网关那台电脑上的任意文件夹（弹层只列文件夹名，不列文件），也可直接粘贴路径后点「检查可写」；保存配置前会先探针确认目录可写，留空或「恢复默认」即回到项目目录。自定义目录事后写不进去时自动回退默认目录，只记告警，不影响问答本身。
+
+日志文件格式（每条以分隔线开头，便于只读文件尾部取最后一条）：
+
+```text
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[2026-11-29 11:38:31.120] 场景=default | 来源=model | 模型=deepseek-flash | 耗时=820ms | 用户=admin
+依据：对象 0 个 · 无对象统计 · 版本 模板基线 asrs-standard@1
+问：本项目有多少台堆垛机设备？
+答：……（可多行）
+```
+
+页面「对话日志」区**只展示最新一条**，内容是从 txt 日志读回来的（刷新页面、切换场景后仍在），不再在内存里保留多条历史；完整记录直接看 txt 文件。相关接口：`GET /api/projects/{code}/ai/log/latest`（登录可读）、`GET /api/projects/{code}/ai/config/log/dirs` 与 `POST /api/projects/{code}/ai/config/log/probe`（`manage:projects` + Workbench）。
+
+相关接口：`GET /api/projects/{code}/ai/config`、`PUT /api/projects/{code}/ai/config`、`POST /api/projects/{code}/ai/config/test`。
+
+#### 项目问答
+
+同页「项目问答」可询问本项目情况，例如「本项目有多少台堆垛机设备」。后端把场景文档的**对象分类计数、楼层分布、绑定数、版本、照片资产数**压成结构化统计上下文：
+
+- 已配置模型时交给模型作答，系统提示要求只依据上下文、不得编造设备数量，并说明引用的统计字段；
+- 未配置模型时用离线确定性统计回答堆垛机 / 输送段 / 货架 / 楼层 / 版本 / 绑定 / 照片等数量类问题，其他问题明确说明能力边界，不猜数据。
+
+接口：`POST /api/projects/{code}/ai/ask`（`{"question":"...","sceneId":"default"}`），登录用户均可提问。
+
+现场照片可在 AI 页直接上传（JPEG / PNG / GIF / WebP）并自动选用；若项目关闭了照片功能，上传会提示到「项目管理 → 建模配置」开启。
+
+图片以内联 base64 data URL 发送（不暴露内网路径），服务端按文件内容校验 JPEG / PNG / GIF / WebP 与 `MaxImageBytes`。照片提案输出仍受 `ChangeSetApplier` 字段白名单与范围校验；前端 JS 补丁只产出 `find/replace` 草稿，人工审批并复核基线哈希后才写入 `assets/projects/{code}/` 项目级覆盖，不改 `web/src` 源码、不自动构建。
+
 ## TC 点位依据与数据质量
 
 默认模板与 `功能模块拆解.md` 第 4.3 节及桌面 `TC.xlsx` 的“设备变量”表对应：29 个 `PLC_*` 反馈点，DB2000 的 0–69 字节，62–63 未定义，`PLC_RELEASEFINISH` 在 DBW64，`PLC_TASKNO` 在 DBD66。未配置 `WCS_*` 写入或握手动作。`PLC_LOAD` 沿用原表“备用3”，不当作载货状态；货叉位移保留原毫米值，不作为整机巷道坐标。
@@ -292,17 +411,33 @@ tests/                        解码/持久化、接口、真实 S7 协议模拟
 
 PLC 应具备兼容的以太网 S7 访问能力，核对 TCP 102、CPU/Rack/Slot、DB 访问权限及非优化 DB 设置；具体设置由现场 PLC 工程确认。S7NetPlus 的连接与字节读取接口见[项目官方文档](https://github.com/S7NetPlus/s7netplus/wiki)。
 
+## 建模工作台的照片配准与修正
+
+先在项目功能中启用「CAD 建模」。在「项目管理 → 建模配置」保存本项目的照片开关、人工修正开关、求解与独立验证点数、误差上限、默认比对方式和叠加透明度。误差阈值按 1920 px 的参考宽度计算。新作业使用提交时的项目阈值，历史配准保留当时的参数。
+
+1. 在建模工作台切换到对应场景，从「照片配准与修正」选择场景版本和 JPEG / PNG 照片。
+2. 分别添加求解点和独立验证点。在照片上点选特征，再填写同一特征的米制 X/Y/Z 坐标。优先选择分布在不同位置和高度的特征点。
+3. 开始配准，查看独立验证误差并保存结果。切换到「同视角比对」查看照片、模型、并排或叠加视图，也可保存比对证据。
+4. 在允许人工修正的项目中，使用满足当前质量要求、绑定最新版本的配准记录。可修正的字段随设备模板变化。选择对象和字段，填写新值及依据，确认后在「版本与对象」中检查新草稿。
+
+工作台写入需启用 Workbench。求解由建模 Worker 执行，首次使用时安装 `services/model-service/requirements.txt` 中的依赖，在网关配置 `Modeling__WorkerToken`，再从 `services/model-service` 以匹配的 `MODEL_WORKER_TOKEN` 和 `WCS_GATEWAY_URL` 运行 `python worker.py`。相机求解使用无畸变模型，现场配准精度以独立实测控制点验证。
+
 ## API 与检查
 
 除 `/api/health` 和 `/api/auth/login` 外，接口均需登录。鉴权按登录会话下发的权限声明执行：诊断类 `GET /api/s7/**` 要求 `diagnostics:read`，连接启停要求 `ops:connect`，看板写接口要求 `manage:dashboard`，`/api/users/**` 仅超级管理员；连接配置的增删改和模拟器整组额外要求 Workbench 运行模式（生产 404）；客户角色只能访问三维只读遥测和看板配置。
+
+设备连接、遥测与看板接口均支持 `?project={code}` 查询参数（缺省为默认项目 `default`）。连接配置按项目分文件存放在 `data/projects/{code}/connections.json`，设备标识、端点去重、启停与增删改都限定在项目内；旧的全局 `connections.json` 在首次访问 default 项目时自动复制迁移（原文件保留）。项目注册时自动种子对应看板配置。
 
 | 路由 | 用途 |
 | --- | --- |
 | `GET /api/health` | 网关进程、数据库与只读标识 |
 | `POST /api/auth/login`、`GET /api/auth/me`、`POST /api/auth/logout` | 登录、当前会话、退出 |
 | `GET/POST /api/users`、`PUT /api/users/{id}/status`、`PUT /api/users/{id}/password`、`DELETE /api/users/{id}` | 用户创建、启停、密码重置与受控删除（仅超级管理员；sa 不可删除） |
-| `GET/PUT /api/dashboard/config` | 看板标题、目标、刷新周期、九个面板显隐和排序（写要求 `manage:dashboard`） |
-| `GET /api/telemetry/devices`、`/{id}` | 客户三维视图使用的脱敏只读设备与点位值 |
+| `GET/PUT /api/dashboard/config` | 按 `?project=` 保存看板标题、目标、刷新周期，以及面板显隐、顺序、宽高、指标、图表样式和统计范围等设置。写入需要 `manage:dashboard`。 |
+| `GET /api/projects`、`GET /{code}/capabilities` | 项目列表与能力下发（页面 = 功能点 × 权限 × 运行模式；含场景资源与定制页面） |
+| `GET /api/templates` | 模板包目录（功能点默认、看板预置、场景资源清单） |
+| `POST /api/projects`、`PUT /api/projects/{code}` | 项目创建与功能点/主题/启停维护（`manage:projects`；默认项目不可停用） |
+| `GET /api/telemetry/devices`、`/{id}` | 客户三维视图使用的脱敏只读设备与点位值（`?project=` 选项目） |
 | `GET /api/s7/protocols`、`/profiles`、`/{id}` | 协议目录、模板目录和定义（`diagnostics:read`） |
 | `GET /api/s7/devices`、`/{id}` | 状态摘要与详情（`diagnostics:read`;原始字节仅 Workbench 返回） |
 | `POST/PUT/DELETE /api/s7/devices`、`/{id}` | 创建、编辑、删除连接配置（`manage:connections` + Workbench,Runtime 404） |

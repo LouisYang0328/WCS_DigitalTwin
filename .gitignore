@@ -12,6 +12,7 @@ web/.vite/
 web/.env.local
 web/.env.*.local
 /app/
+/assets/projects/
 __pycache__/
 *.py[cod]
 /.workbuddy/

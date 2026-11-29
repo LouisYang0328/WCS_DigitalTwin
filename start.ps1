@@ -104,5 +104,5 @@ Write-Host "提示     : 本地模拟 PLC 未启动时，控制台会周期性�
 Write-Host "           这是网关在重连，不影响三维页面打开和演示。"
 Write-Host ""
 
-& dotnet run --project $projectFile -- "--Gateway:ListenUrl=$ListenUrl"
+& dotnet run --project $projectFile --no-launch-profile -- "--Gateway:ListenUrl=$ListenUrl"
 exit $LASTEXITCODE
