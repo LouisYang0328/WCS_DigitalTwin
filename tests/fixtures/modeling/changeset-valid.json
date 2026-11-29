@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "changeSetId": "cs-20261114-01",
+  "baseVersion": "draft-1",
+  "idempotencyKey": "default:cs-20261114-01:1",
+  "author": "engineer",
+  "origin": "photo",
+  "evidence": {
+    "level": "E1",
+    "refs": ["photo:IMG_2041", "calibration:cal-tc01"],
+    "note": "同视角比对后的人工修正"
+  },
+  "changes": [
+    {
+      "objectId": "default:1:rack:RA01",
+      "field": "size.height",
+      "before": 9.8,
+      "after": 10,
+      "unit": "m",
+      "evidenceRef": "photo:IMG_2041",
+      "allowedRange": [4, 20]
+    },
+    {
+      "objectId": "default:*:crane:TC01",
+      "field": "params.travelLimit",
+      "before": 38.5,
+      "after": 40,
+      "unit": "m",
+      "evidenceRef": "measure:MT-03",
+      "allowedRange": [0, 45]
+    }
+  ]
+}

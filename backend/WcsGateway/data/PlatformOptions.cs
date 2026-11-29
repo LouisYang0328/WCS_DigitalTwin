@@ -104,6 +104,11 @@ public static class PlatformPolicies
     public const string Diagnostics = "PlatformDiagnostics";
     public const string OpsConnect = "PlatformOpsConnect";
     public const string ManageConnections = "PlatformManageConnections";
+    public const string ManageIntegrations = "PlatformManageIntegrations";
     public const string ManageDashboard = "PlatformManageDashboard";
+    public const string ManageProjects = "PlatformManageProjects";
+    public const string ModelImport = "PlatformModelImport";
+    public const string ModelEdit = "PlatformModelEdit";
+    public const string ModelPublish = "PlatformModelPublish";
     public const string DevSimulator = "PlatformDevSimulator";
 }

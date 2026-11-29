@@ -22,6 +22,7 @@ public static class PlatformServices
         services.AddSingleton<PlatformDatabase>();
         services.AddSingleton<AuthService>();
         services.AddSingleton<DashboardConfigStore>();
+        services.AddSingleton<ProjectStore>();
         services.AddHostedService<PlatformDatabaseInitializer>();
         services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
@@ -39,8 +40,18 @@ public static class PlatformServices
                 policy.RequireClaim("perm", PlatformPermissions.OpsConnect));
             options.AddPolicy(PlatformPolicies.ManageConnections, policy =>
                 policy.RequireClaim("perm", PlatformPermissions.ManageConnections));
+            options.AddPolicy(PlatformPolicies.ManageIntegrations, policy =>
+                policy.RequireClaim("perm", PlatformPermissions.ManageIntegrations));
             options.AddPolicy(PlatformPolicies.ManageDashboard, policy =>
                 policy.RequireClaim("perm", PlatformPermissions.ManageDashboard));
+            options.AddPolicy(PlatformPolicies.ManageProjects, policy =>
+                policy.RequireClaim("perm", PlatformPermissions.ManageProjects));
+            options.AddPolicy(PlatformPolicies.ModelImport, policy =>
+                policy.RequireClaim("perm", PlatformPermissions.ModelImport));
+            options.AddPolicy(PlatformPolicies.ModelEdit, policy =>
+                policy.RequireClaim("perm", PlatformPermissions.ModelEdit));
+            options.AddPolicy(PlatformPolicies.ModelPublish, policy =>
+                policy.RequireClaim("perm", PlatformPermissions.ModelPublish));
             options.AddPolicy(PlatformPolicies.DevSimulator, policy =>
                 policy.RequireClaim("perm", PlatformPermissions.DevSimulator));
         });

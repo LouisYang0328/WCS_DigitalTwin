@@ -1,0 +1,27 @@
+{
+  "code": "asrs-standard",
+  "name": "标准立库模板",
+  "version": "1.1.0",
+  "features": {
+    "twin": true,
+    "dashboard": true,
+    "devices": true,
+    "simulator": true
+  },
+  "dashboard": {
+    "title": "WCS 数字孪生 · 任务库位报警",
+    "refreshSeconds": 2,
+    "taskTarget": 1600,
+    "taskRateTarget": 98.0,
+    "cellTarget": 85.0
+  },
+  "model": {
+    "floors": [
+      { "level": 1, "name": "一层" },
+      { "level": 2, "name": "二层" }
+    ],
+    "zones": [
+      { "key": "main", "name": "主库区", "floors": [1, 2], "description": "5 巷道 · 共用 TC01–TC05" }
+    ]
+  }
+}

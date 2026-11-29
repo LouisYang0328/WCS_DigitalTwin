@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "note": "工业模板定义 V1：参数边界、端口、机构节点与选择映射。版本与 assets/js/scene/equipment-factories.js 的注册表必须一致，由 tests/validate-templates.cjs 校验。",
+  "templates": [
+    {
+      "templateId": "conveyor",
+      "version": "1.0.0",
+      "kind": "conveyor",
+      "engine": { "name": "three", "compatible": ["r149"], "factory": "WcsConveyorModel" },
+      "origin": "bottom-center",
+      "params": {
+        "schema": {
+          "surfaceHeight": { "type": "number", "min": 0.25, "max": 2.0, "default": 0.56, "unit": "m", "label": "输送面高度" },
+          "segment": { "type": "string", "enum": ["branch", "junction", "trunk", "header"], "default": "branch", "label": "段类型" },
+          "width": { "type": "number", "min": 0.15, "max": 4.0, "unit": "m", "label": "带宽" }
+        },
+        "required": ["surfaceHeight", "segment"]
+      },
+      "ports": [
+        { "id": "in", "direction": "in", "position": [-0.5, 0.56, 0] },
+        { "id": "out", "direction": "out", "position": [0.5, 0.56, 0] }
+      ],
+      "dynamicNodes": [
+        { "name": "belt", "axis": "x", "range": [0, 1], "note": "输送面运动为材质偏移，不是位移机构" }
+      ],
+      "selection": { "node": "segment-outline", "highlight": "emissive" },
+      "resources": []
+    },
+    {
+      "templateId": "rack",
+      "version": "1.0.0",
+      "kind": "rack",
+      "engine": { "name": "three", "compatible": ["r149"], "factory": "WcsRackModel" },
+      "origin": "bottom-center",
+      "params": {
+        "schema": {
+          "aisles": { "type": "integer", "min": 1, "max": 16, "required": true, "label": "巷道数" },
+          "bays": { "type": "integer", "min": 1, "max": 200, "required": true, "label": "列数" },
+          "levels": { "type": "integer", "min": 1, "max": 30, "required": true, "label": "层数" },
+          "bayW": { "type": "number", "min": 0.6, "max": 4.0, "default": 2.0, "unit": "m", "label": "列距" },
+          "levelH": { "type": "number", "min": 0.5, "max": 4.0, "default": 2.0, "unit": "m", "label": "层高" },
+          "rackD": { "type": "number", "min": 0.4, "max": 2.5, "default": 1.15, "unit": "m", "label": "货架深度" },
+          "aisleW": { "type": "number", "min": 1.0, "max": 5.0, "default": 1.9, "unit": "m", "label": "巷道宽" },
+          "pitch": { "type": "number", "min": 1.5, "max": 12.0, "default": 6.5, "unit": "m", "label": "巷道间距" }
+        },
+        "required": ["aisles", "bays", "levels"]
+      },
+      "ports": [],
+      "dynamicNodes": [],
+      "selection": { "node": "rack-section", "highlight": "outline" },
+      "resources": []
+    },
+    {
+      "templateId": "crane",
+      "version": "1.0.0",
+      "kind": "crane",
+      "engine": { "name": "three", "compatible": ["r149"], "factory": "WcsCraneModel" },
+      "origin": "datum-left",
+      "originNote": "局部原点在轨道起点：x=0 为行程零点，y=0 为轨面，z=0 为巷道中心线；跨层设备只实例化一次。",
+      "params": {
+        "schema": {
+          "height": { "type": "number", "min": 4.0, "max": 45.0, "unit": "m", "label": "整机高度" },
+          "length": { "type": "number", "min": 4.0, "max": 200.0, "unit": "m", "label": "行程长度" },
+          "aisleWidth": { "type": "number", "min": 1.7, "max": 5.0, "default": 1.9, "unit": "m", "label": "巷道宽" },
+          "spansFloors": { "type": "array", "items": "integer", "label": "跨越楼层" },
+          "calibrationId": { "type": "string", "maxLength": 64, "label": "标定记录 ID" }
+        },
+        "required": ["height", "length"]
+      },
+      "ports": [],
+      "dynamicNodes": [
+        { "name": "travel", "axis": "x", "range": [0, 40], "calibrationId": "cal-travel" },
+        { "name": "lift", "axis": "y", "range": [0.7, 19.3], "calibrationId": "cal-lift" },
+        { "name": "fork", "axis": "z", "range": [-1.2, 1.2], "calibrationId": "cal-fork" }
+      ],
+      "selection": { "node": "crane-hit", "highlight": "outline" },
+      "resources": []
+    }
+  ]
+}

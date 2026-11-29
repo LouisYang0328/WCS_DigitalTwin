@@ -70,18 +70,21 @@ public static class PlatformEndpoints
                 ? Results.NoContent() : Missing("账号不存在。"));
 
         var dashboard = endpoints.MapGroup("/api/dashboard").RequireAuthorization(PlatformPolicies.Viewer);
-        dashboard.MapGet("/config", (DashboardConfigStore store, CancellationToken cancellationToken) =>
-            store.GetAsync(cancellationToken));
+        dashboard.MapGet("/config", (HttpContext context, DashboardConfigStore store, CancellationToken cancellationToken) =>
+            store.GetAsync(ProjectStore.NormalizeCode(context.Request.Query["project"]), cancellationToken));
         dashboard.MapPut("/config", async (DashboardConfigRequest request, HttpContext context,
             DashboardConfigStore store, CancellationToken cancellationToken) =>
-            Results.Ok(await store.SaveAsync(request, Actor(context), cancellationToken)))
+            Results.Ok(await store.SaveAsync(request, Actor(context),
+                ProjectStore.NormalizeCode(context.Request.Query["project"]), cancellationToken)))
             .RequireAuthorization(PlatformPolicies.ManageDashboard);
 
         var telemetry = endpoints.MapGroup("/api/telemetry").RequireAuthorization(PlatformPolicies.Viewer);
-        telemetry.MapGet("/devices", (S7ConnectionManager manager) =>
-            Results.Ok(manager.List().Select(ToTelemetrySummary)));
-        telemetry.MapGet("/devices/{id}", (string id, S7ConnectionManager manager) =>
-            manager.Get(id) is { } device ? Results.Ok(ToTelemetryDetail(device)) : Missing("设备不存在。"));
+        telemetry.MapGet("/devices", (HttpContext context, S7ConnectionManager manager) =>
+            Results.Ok(manager.List(ProjectStore.NormalizeCode(context.Request.Query["project"]))
+                .Select(ToTelemetrySummary)));
+        telemetry.MapGet("/devices/{id}", (string id, HttpContext context, S7ConnectionManager manager) =>
+            manager.Get(ProjectStore.NormalizeCode(context.Request.Query["project"]), id) is { } device
+                ? Results.Ok(ToTelemetryDetail(device)) : Missing("设备不存在。"));
         return endpoints;
     }
 

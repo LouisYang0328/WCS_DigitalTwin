@@ -377,14 +377,14 @@ public sealed class S7SimulatorService : IHostedService
         }
     }
 
-    public async Task<string> ConnectGatewayAsync(S7ConnectionManager manager)
+    public async Task<string> ConnectGatewayAsync(S7ConnectionManager manager, string project)
     {
         await _lifecycle.WaitAsync();
         try
         {
             int port;
             lock (_sync) port = _port;
-            var devices = manager.List();
+            var devices = manager.List(project);
             var existing = devices.FirstOrDefault(device => device.IpAddress == "127.0.0.1" &&
                 device.Port == port && device.Rack == 0 && device.Slot == 0);
             if (existing is not null && !existing.Name.Equals(DeviceName, StringComparison.OrdinalIgnoreCase))
@@ -402,10 +402,10 @@ public sealed class S7SimulatorService : IHostedService
             StartServerLocked(port);
             if (existing is not null)
             {
-                if (!existing.Enabled) await manager.ConnectAsync(existing.Id);
+                if (!existing.Enabled) await manager.ConnectAsync(project, existing.Id);
                 return existing.Id;
             }
-            var created = await manager.CreateAsync(new ConnectionRequest
+            var created = await manager.CreateAsync(project, new ConnectionRequest
             {
                 Name = DeviceName, IpAddress = "127.0.0.1", Port = port,
                 Rack = 0, Slot = 0, CpuType = "S7-1200",

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "changeSetId": "cs-invalid-01",
+  "idempotencyKey": "short",
+  "author": "engineer",
+  "changes": [
+    {
+      "objectId": "default:1:rack:RA01",
+      "field": "id",
+      "after": "default:1:rack:RA99"
+    }
+  ]
+}
