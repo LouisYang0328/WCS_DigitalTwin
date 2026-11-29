@@ -1,12 +1,7 @@
 /* Run with: node tests/validate-layout.cjs
  * Uses the bundled Three.js geometry with a renderer/DOM stub. It verifies
  * layout and interaction state; browser rendering is checked separately.
- *
- * KNOWN GAP (pending migration): this harness still assumes the pre-Vue scene wrote HTML
- * straight into the page. The scene now publishes structured models
- * (selectionModel / publishKpis / publishAisles / publishLineMap) and Vue renders them, so the
- * remaining DOM assertions around updateKpis / renderAisleList / renderLineMap / renderConveyorCard
- * still need to move to payload assertions. Treat this file as a partial baseline, not a gate.
+ * Panel checks run against the data published to the Vue state bridge.
  */
 'use strict';
 
@@ -150,6 +145,8 @@ const context = {
   location: { hash: '' },
   URLSearchParams,
   performance: { now: () => 1000 },
+  setTimeout() { return 1; },
+  clearTimeout() {},
   requestAnimationFrame(callback) { animationRequests.push(callback); return animationRequests.length; },
   addEventListener(event, callback) {
     if (!windowListeners.has(event)) windowListeners.set(event, []);
@@ -163,6 +160,8 @@ const context = {
   innerWidth: 1600,
   innerHeight: 1000
 };
+const published = new Map();
+context.WcsTwin = { publish: (key, value) => published.set(key, value), bind() {} };
 context.window = context;
 context.self = context;
 vm.createContext(context);
@@ -200,7 +199,7 @@ assert.ok(end > 0, 'The scene must have an IIFE closing point for test-only inje
 const exposedFields = [
   'state', 'floors', 'cam', 'scene', 'sharedCranes', 'CFG', 'FLOOR_RISE', 'RACK_H', 'ROW_STATIONS',
   'applyMode', 'applyView', 'selectCrane', 'selectConveyor', 'clearSelection',
-  'renderLineMap', 'renderAisleList', 'updateKpis', 'visibleFloors', 'triggerAlarm',
+  'publishLineMap', 'publishAisles', 'publishKpis', 'visibleFloors', 'triggerAlarm',
   'startTask', 'finishTask', 'stepCrane', 'tick', 'selectCell', 'setCell', 'pickables', 'ROW_OFF', 'LEN', 'CRANE_H',
   'triggerConveyorAlarm', 'clearTransientAlarms', 'craneSignals', 's7Link', 'selectionModel', 'craneSelection',
   'findCraneSignalDevice', 'applyLocalPlcMotion', 'updateSignalLink', 'conveyorSignals', 'conveyorSignalFromDetail',
@@ -520,16 +519,16 @@ assert.equal(app.startTask(f1, app.sharedCranes[0]), true);
 assert.equal(app.startTask(f2, app.sharedCranes[1]), true);
 app.triggerAlarm(app.sharedCranes[2], 'shared KPI regression check');
 app.state.mode = 3;
-app.updateKpis();
-assert.equal(Number(getElement('kpiTask').textContent), 2, 'Both-floor task KPI must count each physical crane once');
-assert.equal(Number(getElement('kpiAlarm').textContent), 1, 'Both-floor alarm KPI must count each physical crane once');
-assert.equal(Number(getElement('kpiTotal').textContent), f1.cells.length + f2.cells.length,
+app.publishKpis();
+assert.equal(published.get('left.kpis').tasks, 2, 'Both-floor task KPI must count each physical crane once');
+assert.equal(published.get('left.kpis').alarms, 1, 'Both-floor alarm KPI must count each physical crane once');
+assert.equal(published.get('left.kpis').total, f1.cells.length + f2.cells.length,
   'Shared devices must not change the distinct inventory capacity of the two floors');
 for (const mode of [1, 2]) {
   app.state.mode = mode;
-  app.updateKpis();
-  assert.equal(Number(getElement('kpiTask').textContent), 1, 'Single-floor task KPI must report work for the selected floor');
-  assert.equal(Number(getElement('kpiAlarm').textContent), 1, 'A shared physical alarm must remain visible on either floor');
+  app.publishKpis();
+  assert.equal(published.get('left.kpis').tasks, 1, 'Single-floor task KPI must report work for the selected floor');
+  assert.equal(published.get('left.kpis').alarms, 1, 'A shared physical alarm must remain visible on either floor');
 }
 console.log('PASS: shared crane task/alarm KPIs are counted once in both-floor mode.');
 
@@ -851,14 +850,16 @@ for (const floor of app.floors) {
     'A ray must intersect the transparent empty-slot picking instance');
   app.selectCell(floor, cell);
   assert.equal(app.state.selectedCell, cell);
-  assert.ok(getElement('selCard').innerHTML.includes(cell.code) && getElement('selCard').innerHTML.includes('空库位'));
+  assert.ok(published.get('right.selection').title.includes(cell.code));
+  assert.equal(published.get('right.selection').rows.find(row => row.label === '状态').value, '空库位');
 
   app.setCell(floor, cell, true);
   for (const layer of [floor.cargoMesh, floor.palletMesh]) {
     const { scale } = instanceTransform(layer, cell.idx);
     assert.ok(Math.min(scale.x, scale.y, scale.z) > 0.01, 'Occupying a slot displays cargo and its pallet together');
   }
-  assert.ok(getElement('selCard').innerHTML.includes('有货'), 'Selected slot details update when occupancy changes');
+  assert.equal(published.get('right.selection').rows.find(row => row.label === '状态').value, '有货',
+    'Selected slot details update when occupancy changes');
   const normalColour = new THREE.Color();
   floor.cargoMesh.getColorAt(cell.idx, normalColour);
   cell.alarm = true;
@@ -955,15 +956,17 @@ for (const mode of [1, 2, 3, 2, 1, 3]) {
     (before.conveyor.parts || []).forEach((part, index) => assert.ok(part.position.equals(before.parts[index]),
       'Floor switching must not move extension hit volumes'));
   }
-  app.renderAisleList();
-  const listHtml = getElement('aisleList').innerHTML;
-  assert.equal((listHtml.match(/class="aisle-row/g) || []).length, 5,
-    'Every display mode must list the same five shared devices once');
+  app.publishAisles();
+  const rows = published.get('left.aisles');
+  assert.equal(rows.length, 5, 'Every display mode must list the same five shared devices once');
   for (const crane of app.sharedCranes) {
-    assert.equal((listHtml.match(new RegExp('a-dev">' + crane.code, 'g')) || []).length, 1,
-      `${crane.code} must appear only once in the physical fleet list`);
+    assert.equal(rows.filter(row => row.code === crane.code).length, 1,
+      crane.code + ' must appear only once in the physical fleet list');
   }
-  app.renderLineMap();
+  app.publishLineMap();
+  const groups = published.get('left.lineMap').groups;
+  assert.equal(groups.length, app.state.mode === 3 ? 2 : 1);
+  assert.ok(groups.every(group => group.rows.length === 5));
 }
 console.log('PASS: floor switching preserves shared tasks and carriage positions; fleet rows remain unique.');
 console.log('PASS: stacked origins, top view, and elevated 2F focus.');
@@ -973,8 +976,8 @@ if (app.selectConveyor) {
   app.applyMode();
   const conveyor = f2.conveyors.find(item => String(item.id) === '2056');
   app.selectConveyor(conveyor);
-  assert.ok(getElement('selCard').innerHTML.includes('2056'), 'The selected conveyor card must show its ID');
-  assert.ok(getElement('selCard').innerHTML.includes('2F'), 'The selected conveyor card must show its floor');
+  assert.ok(published.get('right.selection').title.includes('2056'), 'The selected conveyor card must show its ID');
+  assert.ok(published.get('right.selection').meta.includes('2F'), 'The selected conveyor card must show its floor');
   assert.ok(app.cam.dTarget.y >= app.FLOOR_RISE, '2F conveyor focus must include the floor elevation');
   console.log('PASS: conveyor selection displays the correct ID/floor and uses its floor elevation.');
 
@@ -1066,6 +1069,7 @@ for (const floor of app.floors) {
       'A pallet only references segments that exist in its floor conveyor system');
 }
 getElement('showInventory').checked = true;
+getElement('showInventory').dispatch('change');
 app.state.paused = false;
 app.tick(1150);
 app.tick(1200);
@@ -1083,10 +1087,12 @@ assert.equal(pausedFloor.conveyorSystem.metadata.motion.running, false,
 app.state.paused = false;
 const labelToggle = getElement('showDeviceLabels');
 labelToggle.checked = false;
+labelToggle.dispatch('change');
 app.tick(1180);
 assert.ok(app.floors.every(floor => floor.conveyors.every(conveyor => !conveyor.label.visible)),
   'The label toggle must hide every equipment label');
 labelToggle.checked = true;
+labelToggle.dispatch('change');
 app.cam.phi = app.cam.dPhi;
 app.tick(1240);
 assert.ok(app.floors.every(floor => floor.conveyors.every(conveyor => conveyor.label.visible)),
@@ -1153,7 +1159,7 @@ const cvUnknown = f1.conveyors.find(c => c !== liveExtended && c !== cvAlarm);
 const upperLive = f2.conveyors.find(c => String(c.id) === '2001');
 const cv1Detail = makeConveyorDetail('CV01', {
   [liveExtended.id]: [1, 1, '0'],
-  [cvAlarm.id]: [2, 1, '000123<img src=x onerror="alert(1)">&'],
+  [cvAlarm.id]: [2, 1, '000123<sample>&'],
   [cvUnknown.id]: [99, 1, '000789']
 });
 const cv2Detail = makeConveyorDetail('CV02', { 2001: [1, 1, '000456'] });
@@ -1189,23 +1195,21 @@ assert.ok(app.floors.every(F => F.pallets.every(p => !p.m.visible)), 'Configured
 const unmappedConveyor = f2.conveyors.find(c => String(c.id) === '2056');
 assert.equal(app.getConveyorSignal(unmappedConveyor).mapped, false);
 assert.equal(unmappedConveyor.plcLoad, undefined, '2056 cannot acquire an invented occupancy signal');
-app.renderConveyorCard(unmappedConveyor);
-assert.match(getElement('selCard').innerHTML, /2056.*未提供 PLC 点位映射|未提供 PLC 点位映射.*2056/);
-app.renderConveyorCard(liveExtended);
-assert.ok(getElement('selCard').innerHTML.includes('mono">0</span>'), 'String barcode "0" is preserved');
-app.renderConveyorCard(cvAlarm);
-const escapedBarcodeCard = getElement('selCard').innerHTML;
-assert.ok(escapedBarcodeCard.includes('000123&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&amp;'));
-assert.ok(!escapedBarcodeCard.includes('<img'), 'PLC strings cannot create HTML elements in the details card');
-assert.ok(escapedBarcodeCard.includes(app.getConveyorSignal(cvAlarm).sourceId));
-assert.ok(escapedBarcodeCard.includes('DB600') && escapedBarcodeCard.includes('报警（2）'));
+assert.match(app.conveyorSelection(unmappedConveyor).signal.note, /未提供 PLC 点位映射.*2056/);
+assert.equal(app.conveyorSelection(liveExtended).signal.barcode, '0', 'String barcode "0" is preserved');
+const alarmCard = app.conveyorSelection(cvAlarm).signal;
+assert.equal(alarmCard.barcode, app.getConveyorSignal(cvAlarm).barcode, 'PLC barcode is passed as data, not HTML');
+assert.ok(alarmCard.meta.includes(app.getConveyorSignal(cvAlarm).sourceId) && alarmCard.meta.includes('DB600'));
+assert.ok(alarmCard.tiles.some(tile => tile.value === '报警（2）'));
 assert.equal(app.triggerConveyorAlarm(liveExtended, 'demo alarm'), null, 'Demo alarms cannot replace PLC segment feedback');
 console.log('PASS: CV01/CV02 map 151 real segments, preserve 2056 as unmapped, and drive separate load, extension and alarm states.');
 
 getElement('showInventory').checked = false;
+getElement('showInventory').dispatch('change');
 app.applyConveyorPlcMotion(f1);
 assert.equal(liveExtended.plcLoad.visible, false);
 getElement('showInventory').checked = true;
+getElement('showInventory').dispatch('change');
 app.applyConveyorPlcMotion(f1);
 assert.equal(liveExtended.plcLoad.visible, true);
 assert.equal(liveExtended.plcLoad.position.y, app.CFG.conveyorSurfaceH);
@@ -1225,8 +1229,7 @@ assert.equal(cvAlarm.model.metadata.alarm, false, 'An invalid sample cannot show
 assert.ok(f2.conveyorSystem.metadata.motion.activeSegments > 0, 'A CV01 failure cannot stop healthy CV02 rollers');
 assert.equal(upperLive.plcLoad.visible, true);
 assert.ok(f1.pallets.every(p => !p.m.visible), 'A disconnected CV floor never falls back to moving demo cargo');
-app.renderConveyorCard(liveExtended);
-assert.match(getElement('selCard').innerHTML, /上次成功值已失效/);
+assert.ok(app.conveyorSelection(liveExtended).signal.notes.some(note => note.includes('上次成功值已失效')));
 cv1Detail.blocks[2].quality = 'good';
 app.s7Link.devices[0].isConnected = true;
 assert.equal(app.applyConveyorPlcMotion(f1).size, 0, 'Even nominal good quality cannot override an explicit stale flag');
@@ -1251,9 +1254,9 @@ const fieldDetail = { ...cv2Detail, id: fieldCv2.id, name: 'CV02', ipAddress: fi
 app.conveyorSignals.set('CV02', app.conveyorSignalFromDetail(fieldDetail));
 assert.equal(app.applyConveyorPlcMotion(f2).size, 0, 'Unconfirmed field enums do not control the local demo mechanisms');
 assert.equal(upperLive.plcLoad.visible, false);
-app.renderConveyorCard(upperLive);
-assert.match(getElement('selCard').innerHTML, /原值 1/);
-assert.match(getElement('selCard').innerHTML, /现场状态枚举待核对/);
+const fieldCard = app.conveyorSelection(upperLive).signal;
+assert.ok(fieldCard.tiles.some(tile => tile.value === '原值 1'));
+assert.ok(fieldCard.notes.some(note => note.includes('现场状态枚举待核对')));
 app.conveyorSignals.set('CV02', app.conveyorSignalFromDetail(cv2Detail));
 context.location.search = '?equipment=CV02&conveyor=2001&deviceId=CV02-device';
 assert.equal(app.selectRequestedConveyor(), true);
@@ -1336,9 +1339,9 @@ for (const machine of palletMachines) {
     'The magazine frame and forks must leave the adjoining original conveyor clear');
   const sourceBinding = context.WCS_CONVEYOR_S7_MAPPING.CV01.find(binding => binding.id === machine.id);
   assert.equal(sourceBinding.sourceId, machine.id === '1090' ? '101090' : '101091');
-  app.renderConveyorCard(machine);
-  assert.ok(getElement('selCard').innerHTML.includes(machine.machineName));
-  assert.match(getElement('selCard').innerHTML, /盘垛为结构示意/);
+  const card = app.conveyorSelection(machine);
+  assert.ok(card.title.includes(machine.machineName));
+  assert.ok(card.notes.some(note => note.includes('盘垛为结构示意')));
 }
 
 const materialState = material => JSON.stringify({

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,9 +23,19 @@ function workspaceAssets() {
     name: 'wcs-workspace-assets',
     configureServer(server) {
       server.middlewares.use('/assets', (req, res, next) => {
-        const rel = decodeURIComponent((req.url || '').split('?')[0]).replace(/^\/+/, '');
+        let rel;
+        try {
+          rel = decodeURIComponent((req.url || '').split('?')[0]).replace(/^\/+/, '');
+        } catch (error) {
+          if (error instanceof URIError) return next();
+          throw error;
+        }
         const file = path.resolve(assetRoot, rel);
-        if (!file.startsWith(assetRoot) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
+        const relativePath = path.relative(assetRoot, file);
+        if (relativePath === '..' || relativePath.startsWith('..' + path.sep) || path.isAbsolute(relativePath)) return next();
+        // 项目级覆盖由网关工作目录生成，前端工作树不持有这份运行数据。
+        if (relativePath.startsWith('projects' + path.sep)) return next();
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
         res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
         res.setHeader('Cache-Control', 'no-cache');
         fs.createReadStream(file).pipe(res);
@@ -34,16 +44,28 @@ function workspaceAssets() {
   };
 }
 
-export default defineConfig({
-  plugins: [vue(), workspaceAssets()],
-  // 产物由网关挂在 /app 下，用相对路径避免写死站点根。
-  base: './',
-  server: { port: 5173, open: false },
-  build: {
-    outDir: path.resolve(workspaceRoot, 'app'),
-    emptyOutDir: true,
-    assetsDir: 'bundle',
-    target: 'es2020',
-    sourcemap: false
-  }
+export default defineConfig(({ mode }) => {
+  const { WCS_GATEWAY_URL: gatewayUrl = 'http://127.0.0.1:5081' } = loadEnv(mode, here, 'WCS_');
+  return {
+    plugins: [vue(), workspaceAssets()],
+    // app/ 是构建目录，网关将它作为站点根托管。
+    base: './',
+    server: {
+      host: '127.0.0.1',
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        '/api': gatewayUrl,
+        '/templates': gatewayUrl,
+        '/assets/projects': gatewayUrl
+      }
+    },
+    build: {
+      outDir: path.resolve(workspaceRoot, 'app'),
+      emptyOutDir: true,
+      assetsDir: 'bundle',
+      target: 'es2020',
+      sourcemap: false
+    }
+  };
 });

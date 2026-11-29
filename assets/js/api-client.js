@@ -2,6 +2,16 @@
 (() => {
   'use strict';
 
+  /* 多项目隔离:S7/遥测接口统一携带当前项目编码。
+   * 默认项目不带参数,保持旧脚本、测试与书签行为不变。 */
+  function withProject(path) {
+    if (!/^api\/(s7|telemetry)\//.test(path)) return path;
+    if (/[?&]project=/.test(path)) return path;
+    const code = window.WcsProjectCode;
+    if (!code || code === 'default') return path;
+    return path + (path.includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(code);
+  }
+
   async function request(path, options = {}) {
     const { timeoutMs = 15000, ...fetchOptions } = options;
     const controller = new AbortController();
@@ -10,7 +20,7 @@
     if (fetchOptions.signal?.aborted) controller.abort();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(path, {
+      const response = await fetch(withProject(path), {
         cache: 'no-store',
         ...fetchOptions,
         signal: controller.signal,
@@ -35,5 +45,5 @@
     }
   }
 
-  window.WcsApi = Object.freeze({ request });
+  window.WcsApi = Object.freeze({ request, withProject });
 })();

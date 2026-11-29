@@ -1,5 +1,8 @@
 /* The three top-level modules share the scene header without adding canvas UI. */
 .topbar{gap:24px;overflow:visible;}
+/* 非三维路由的内容容器：顶栏是 position:absolute(64px) 的悬浮条，内容整体下移到顶栏下缘；
+   body overflow:hidden，工程页滚动由该容器承担。高度须与下方各断点的顶栏高度保持一致。 */
+.workbench-view{position:fixed;inset:64px 0 0;overflow:auto;}
 .topbar>.brand{flex-shrink:0;}
 .module-nav{display:flex;align-items:center;gap:7px;flex-shrink:0;}
 .nav-module{position:relative;}
@@ -32,6 +35,7 @@
 @media(max-width:1180px){.topbar{gap:16px;}.module-button{padding:7px 10px;}.module-button>[data-display-label]{display:none;}.module-nav{gap:4px;}}
 @media(max-width:900px){
   .topbar{height:100px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:32px 42px;gap:2px 8px;padding:8px 14px;align-content:center;}
+  .workbench-view{inset:100px 0 0;}
   .topbar>.brand{grid-column:1;grid-row:1;width:auto;}
   .topbar>.clock{grid-column:2;grid-row:1;display:block;}
   .topbar>.spacer{display:none;}

@@ -863,7 +863,7 @@
   highlight.visible = false;
   scene.add(highlight);
 
-  const state = { selected: null, selectedCell: null, selectedConveyor: null, paused: false, speed: 1, mode: 3, view: 'overview', alarmCount: 0 };
+  const state = { selected: null, selectedCell: null, selectedConveyor: null, paused: false, speed: 1, mode: 3, view: 'overview', alarmCount: 0, preview: false };
 
   /* ========================= S7 堆垛机信号绑定 ========================= */
   const FORK_CENTER_MM = 5000;
@@ -1820,7 +1820,7 @@
   /* ========================= 数据看板 · 任务 / 库位 / 报警 ========================= */
   const DASH = {
     open: false, opened: false, logSeeded: false,
-    lastRefresh: 0, domain: 'all', seq: 0, alarmTick: 0,
+    lastRefresh: 0, refreshMs: 2000, domain: 'all', seq: 0, alarmTick: 0,
     log: [], transient: [], hist: [],
     base: { cycleN: 126, cycleSum: 126 * 42.6, occDelta: 1.2 },
     live: { in: 0, out: 0, move: 0, done: 0, durN: 0, durSum: 0,
@@ -2021,7 +2021,8 @@
     for (let lv = 1; lv <= levels; lv++){
       for (let a = 0; a < CFG.aisles; a++){
         const v = byKey[a * 20 + lv] || [0, 0];
-        heat.push({ aisle: a, level: lv, occ: v[0], n: v[1], pct: v[1] ? v[0] / v[1] * 100 : 0 });
+        heat.push({ aisle: a, level: lv, floor: Math.ceil(lv / CFG.levels),
+          occ: v[0], n: v[1], pct: v[1] ? v[0] / v[1] * 100 : 0 });
       }
     }
     for (let a = 0; a < CFG.aisles; a++){
@@ -2107,16 +2108,17 @@
     });
   }
 
-  // 表格只展示最近 8 条，点击定位仍走引擎命令。
+  // 显示条数和筛选由看板决定，点击定位仍走引擎命令。
   function publishAlarmLog(){
-    publish('dash.log', DASH.log.slice(0, 8).map(entry => ({
+    publish('dash.log', DASH.log.map(entry => ({
       id: entry.id, t: entry.t, who: entry.who, what: entry.what,
-      level: entry.level, active: entry.active
+      level: entry.level, active: entry.active, locatable: Boolean(entry.target)
     })));
   }
 
   function refreshDash(){
     if (!DASH.open) return;
+    DASH.lastRefresh = performance.now();
     publish('dash.snapshot', dashSnapshot());
     publishAlarmLog();
     publishClock();
@@ -2228,6 +2230,14 @@
     publish('dash.domain', domain);
   }
 
+  function setDashRefreshInterval(seconds){
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 300) return;
+    const interval = seconds * 1000;
+    if (interval === DASH.refreshMs) return;
+    DASH.refreshMs = interval;
+    refreshDash();
+  }
+
   function setFloorMode(mode){
     state.mode = mode;
     Array.prototype.forEach.call(el('floorTabs').children || [], function(b){
@@ -2303,18 +2313,92 @@
     pushHash();
   }
 
+  /* ========================= 场景文档预览(P1 适配器) ========================= */
+  // 同一画布内切换"运行视图 / 草稿预览":预览是独立子树,不改动运行场景的对象身份、
+  // 遥测与动画。装配器只负责数据→几何,渲染循环、相机与释放仍由本文件统一管理。
+  const previewRoot = new THREE.Group();
+  previewRoot.name = 'SceneDocumentPreview';
+  previewRoot.visible = false;
+  scene.add(previewRoot);
+  let previewSession = null;
+
+  const sceneDocumentLoader = (function initSceneDocumentLoader(){
+    const factoriesApi = window.WcsEquipmentFactories;
+    const loaderApi = window.WcsSceneDocumentLoader;
+    if (!factoriesApi || !loaderApi) return null;
+    try {
+      return loaderApi.create({ THREE, factories: factoriesApi.create({ THREE, globals: window }) });
+    } catch (error) {
+      console.error('[twin] 场景文档装配器初始化失败:' + error.message);
+      return null;
+    }
+  }());
+
+  function publishScenePreview(){
+    if (!UI || typeof UI.publish !== 'function') return;
+    UI.publish('preview', previewSession
+      ? { active: state.preview, sceneId: previewSession.summary.sceneId, version: previewSession.summary.version,
+          objects: previewSession.summary.objects, byKind: previewSession.summary.byKind,
+          placeholders: previewSession.summary.placeholders, warnings: previewSession.summary.warnings }
+      : { active: false });
+  }
+
+  // source 可以是 SceneDocument 对象,也可以是同源 URL(由前端按项目解析出场景地址)。
+  async function loadSceneDocument(source){
+    if (!sceneDocumentLoader) throw new Error('场景文档装配器未加载,无法预览草稿');
+    const document = typeof source === 'string'
+      ? await fetch(source, { credentials: 'same-origin' }).then(response => {
+          if (!response.ok) throw new Error('场景文档读取失败:HTTP ' + response.status);
+          return response.json();
+        })
+      : source;
+    if (previewSession){ previewSession.dispose(); previewSession = null; }
+    previewSession = sceneDocumentLoader.load(document, { parent: previewRoot });
+    previewRoot.visible = state.preview;
+    publishScenePreview();
+    return previewSession.summary;
+  }
+
+  // 切换运行视图/草稿预览:运行场景的楼层与堆垛机整体隐藏,不销毁也不重置状态。
+  function setScenePreview(enabled){
+    state.preview = Boolean(enabled) && Boolean(previewSession);
+    previewRoot.visible = state.preview;
+    applyMode();
+    publishScenePreview();
+    return { preview: state.preview, objects: previewSession ? previewSession.summary.objects : 0 };
+  }
+
+  function releaseSceneDocument(){
+    if (previewSession){ previewSession.dispose(); previewSession = null; }
+    state.preview = false;
+    previewRoot.visible = false;
+    applyMode();
+    publishScenePreview();
+    return true;
+  }
+
+  function selectSceneObject(id){
+    return previewSession ? previewSession.select(id) : null;
+  }
+
   if (UI){
     UI.bind({
       openDash: openDash,
       closeDash: closeDash,
       setDashDomain: setDashDomain,
+      setDashRefreshInterval: setDashRefreshInterval,
       locateAlarm: locateAlarmById,
       selectDevice: selectDeviceById,
       selectAisle: selectAisleByIndex,
       togglePause: togglePause,
       cycleSpeed: cycleSpeed,
       demoAlarm: demoAlarm,
-      resetView: resetView
+      resetView: resetView,
+      loadSceneDocument: loadSceneDocument,
+      setScenePreview: setScenePreview,
+      releaseSceneDocument: releaseSceneDocument,
+      selectSceneObject: selectSceneObject,
+      sceneDocumentSummary: () => (previewSession ? previewSession.summary : null)
     });
   }
 
@@ -2346,8 +2430,10 @@
 
   function applyMode(){
     const two = state.mode === 3;
+    // 草稿预览下运行场景整体让位:楼层与堆垛机只是隐藏,状态/遥测/动画都不重置。
+    const runningVisible = !state.preview;
     floors.forEach(F => {
-      F.group.visible = two || state.mode === F.def.id;
+      F.group.visible = runningVisible && (two || state.mode === F.def.id);
       F.group.position.set(0, (F.def.id - 1) * FLOOR_RISE, 0);
       const translucent = two && F.def.id === 2;
       F.slab.material.transparent = translucent;
@@ -2360,6 +2446,8 @@
       F.seamParts.forEach(part => { part.visible = !two; });
     });
     updateSharedCraneView();
+    // 堆垛机独立于楼层分组，退出预览时要整体恢复，不能只隐藏不还原。
+    sharedCranes.forEach(c => { c.group.visible = runningVisible; });
     clearSelection();
     publishLeft();
     applyView(state.view);
@@ -2608,10 +2696,7 @@
         DASH.alarmTick = 0;
         maybeSpawnAlarm();
       }
-      if (now - DASH.lastRefresh > 1800){
-        DASH.lastRefresh = now;
-        refreshDash();
-      }
+      if (now - DASH.lastRefresh >= DASH.refreshMs) refreshDash();
     }
 
     clockT += dt;
@@ -2631,8 +2716,9 @@
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = shadowFrame % shadowInterval === 0;
       postFX.render();
-      revealBoot();
     }
+    // 看板深链跳过三维绘制；首个快照发布后也应收起加载层。
+    revealBoot();
     scheduleFrame();
   }
 
@@ -2653,7 +2739,6 @@
     renderer.setSize(stage.clientWidth, stage.clientHeight);
     postFX.resize(stage.clientWidth, stage.clientHeight);
     if (!state.selected && !state.selectedConveyor) applyView(state.view);
-    if (DASH.open) refreshDash();
   });
 
   const bootHash = parseHashState();
