@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wcs.local/schemas/template-definition.v1.schema.json",
+  "title": "TemplateDefinition V1",
+  "description": "工业模板定义：参数边界、局部原点、机构节点、选择映射与资源版本。P1 冻结基础字段，P2 补齐资源清单。模板版本必须与资源哈希一起固定，发布清单不能只记版本字符串。",
+  "type": "object",
+  "required": ["templateId", "version", "kind", "engine", "origin", "params"],
+  "additionalProperties": true,
+  "properties": {
+    "templateId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "kind": { "enum": ["conveyor", "rack", "crane", "wall", "column", "placeholder"] },
+    "engine": {
+      "type": "object",
+      "required": ["name", "compatible"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "const": "three" },
+        "compatible": { "type": "array", "items": { "type": "string", "pattern": "^r\\d+$" }, "minItems": 1 },
+        "factory": { "type": "string", "description": "window 上的工厂名，如 WcsConveyorModel" }
+      }
+    },
+    "origin": {
+      "const": "bottom-center",
+      "description": "所有模板的局部原点固定在底面中心，位置即落地点，避免各模板自带偏移导致标高累加错误"
+    },
+    "params": {
+      "type": "object",
+      "description": "参数 Schema 片段（每项含 type/min/max/default/unit）+ required 列表",
+      "required": ["schema", "required"],
+      "additionalProperties": true,
+      "properties": {
+        "schema": { "type": "object", "additionalProperties": true },
+        "required": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "direction", "position"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "type": "string", "maxLength": 32 },
+          "direction": { "enum": ["in", "out", "bidirectional"] },
+          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+        }
+      }
+    },
+    "dynamicNodes": {
+      "type": "array",
+      "description": "机构运动节点：名称、轴、行程与标定引用；标定 ID 关联 PLC 脉冲换算，不复用场景米制",
+      "items": {
+        "type": "object",
+        "required": ["name", "axis", "range"],
+        "additionalProperties": true,
+        "properties": {
+          "name": { "type": "string", "maxLength": 32 },
+          "axis": { "enum": ["x", "y", "z", "yaw"] },
+          "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+          "calibrationId": { "type": "string", "maxLength": 64 }
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "node": { "type": "string", "maxLength": 64 },
+        "highlight": { "enum": ["emissive", "outline", "none"] }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "description": "资源清单与哈希；缺失时视为未冻结，不能进入发布清单",
+      "items": {
+        "type": "object",
+        "required": ["path", "hash"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "maxLength": 200 },
+          "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "sceneId": "p1-sample",
+  "version": "draft-1",
+  "status": "draft",
+  "source": {
+    "kind": "legacy-layout",
+    "note": "P1 契约样例，非现场数据"
+  },
+  "coordinates": {
+    "unit": "m",
+    "up": "Y",
+    "handedness": "right",
+    "yawUnit": "deg-ccw",
+    "cadUnit": "mm",
+    "cadScale": 0.001,
+    "cadFlipY": true,
+    "rotationDeg": 0,
+    "offset": { "x": 0, "y": 0, "z": 0 },
+    "floorElevation": 0
+  },
+  "floors": [
+    { "level": 1, "name": "一层", "elevation": 0 },
+    { "level": 2, "name": "二层", "elevation": 10 }
+  ],
+  "objects": [
+    {
+      "id": "default:1:conveyor:1028",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": { "x": -3.4, "y": 0, "z": -9.1 },
+      "yawDeg": 0,
+      "size": { "width": 1.74, "length": 0.66, "height": 0.64 },
+      "params": { "segment": "branch", "surfaceHeight": 0.56 },
+      "source": { "drawingNo": "1028", "entity": "LWPOLYLINE", "layer": "CONV" },
+      "assumed": []
+    },
+    {
+      "id": "default:2:conveyor:2028",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": { "x": -3.4, "y": 10, "z": -9.1 },
+      "yawDeg": 0,
+      "size": { "width": 1.74, "length": 0.66, "height": 0.64 },
+      "params": { "segment": "branch", "surfaceHeight": 0.56 },
+      "source": { "drawingNo": "2028", "entity": "LWPOLYLINE", "layer": "CONV" },
+      "assumed": ["height"]
+    },
+    {
+      "id": "default:*:crane:TC01",
+      "kind": "crane",
+      "floor": "*",
+      "templateId": "crane",
+      "templateVersion": "1.0.0",
+      "position": { "x": 0, "y": 0, "z": -9.1 },
+      "yawDeg": 0,
+      "size": { "width": 1.8, "length": 40, "height": 20 },
+      "params": { "mode": "single", "spansFloors": [1, 2], "calibrationId": "cal-tc01" },
+      "source": { "drawingNo": "TC01", "entity": "INSERT", "layer": "CRANE" },
+      "assumed": []
+    },
+    {
+      "id": "default:1:rack:RA01",
+      "kind": "rack",
+      "floor": "1",
+      "templateId": "rack",
+      "templateVersion": "1.0.0",
+      "position": { "x": -0.6, "y": 0, "z": -9.1 },
+      "yawDeg": 0,
+      "size": { "width": 40, "length": 1.15, "height": 10 },
+      "params": { "aisles": 1, "bays": 20, "levels": 5, "bayW": 2, "levelH": 2 },
+      "source": { "drawingNo": "RA01", "entity": "BLOCK", "layer": "RACK" },
+      "assumed": []
+    }
+  ],
+  "warnings": ["样例数据，用于契约校验与加载器回归"]
+}

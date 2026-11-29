@@ -11,8 +11,14 @@ public static class PlatformPermissions
     public const string DiagnosticsRead = "diagnostics:read";
     public const string OpsConnect = "ops:connect";
     public const string ManageConnections = "manage:connections";
+    public const string ManageIntegrations = "manage:integrations";
     public const string ManageDashboard = "manage:dashboard";
     public const string ManageUsers = "manage:users";
+    public const string ManageProjects = "manage:projects";
+    /// <summary>CAD 建模:导入资产(上传 DXF/照片)、编辑草稿、发布运行版本。</summary>
+    public const string ModelImport = "model:import";
+    public const string ModelEdit = "model:edit";
+    public const string ModelPublish = "model:publish";
     public const string DevSimulator = "dev:simulator";
     public const string DevRawBytes = "dev:rawbytes";
     public const string DevProfiles = "dev:profiles";
@@ -21,7 +27,8 @@ public static class PlatformPermissions
     public static readonly string[] All =
     [
         ViewTwin, ViewDashboard, DiagnosticsRead, OpsConnect,
-        ManageConnections, ManageDashboard, ManageUsers,
+        ManageConnections, ManageIntegrations, ManageDashboard, ManageUsers, ManageProjects,
+        ModelImport, ModelEdit, ModelPublish,
         DevSimulator, DevRawBytes, DevProfiles, DevConfigIo
     ];
 }
@@ -43,7 +50,12 @@ public static class PermissionCatalog
         PlatformPermissions.DiagnosticsRead,
         PlatformPermissions.OpsConnect,
         PlatformPermissions.ManageConnections,
+        PlatformPermissions.ManageIntegrations,
         PlatformPermissions.ManageDashboard,
+        PlatformPermissions.ManageProjects,
+        PlatformPermissions.ModelImport,
+        PlatformPermissions.ModelEdit,
+        PlatformPermissions.ModelPublish,
         PlatformPermissions.DevSimulator,
         PlatformPermissions.DevRawBytes,
         PlatformPermissions.DevProfiles,

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "objectId": "default:1:conveyor:1028",
+  "businessCode": "CV-1028",
+  "gatewayId": "cv-1f-1028",
+  "protocol": "s7",
+  "sourceDrawingNo": "1028",
+  "pointMap": [
+    { "signal": "running", "address": "DB120.DBX0.0", "type": "bool" },
+    { "signal": "speed", "address": "DB120.DBW2", "type": "int", "scale": 0.01 }
+  ],
+  "calibrationId": null,
+  "version": 1,
+  "status": "draft",
+  "notes": "P1 契约样例"
+}

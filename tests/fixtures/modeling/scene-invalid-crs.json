@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "sceneId": "p1-invalid-crs",
+  "version": "draft-1",
+  "status": "draft",
+  "coordinates": {
+    "unit": "m",
+    "up": "Y",
+    "handedness": "right",
+    "cadUnit": "inch",
+    "cadScale": 0,
+    "cadFlipY": true
+  },
+  "floors": [],
+  "objects": []
+}

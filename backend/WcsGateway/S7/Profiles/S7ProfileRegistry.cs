@@ -21,14 +21,10 @@ public sealed class S7ProfileRegistry
         public required IReadOnlyList<S7ProfileDefinition> Profiles { get; init; }
     }
 
-    public S7ProfileRegistry(string path)
+    public S7ProfileRegistry(string path, IEnumerable<string>? additionalPaths = null)
     {
         try
         {
-            var store = JsonSerializer.Deserialize<ProfileStore>(File.ReadAllText(path), JsonOptions)
-                ?? throw new JsonException("点位模板配置不能为空。");
-            if (store.Version != 1 || store.Profiles is null)
-                throw new JsonException("点位模板配置必须使用 version: 1，且包含 profiles 数组。");
             var definitions = new Dictionary<string, S7ProfileDefinition>(StringComparer.OrdinalIgnoreCase)
             {
                 ["raw"] = new()
@@ -40,7 +36,7 @@ public sealed class S7ProfileRegistry
                     Tags = Array.Empty<S7TagDefinition>()
                 }
             };
-            foreach (var profile in store.Profiles)
+            foreach (var profile in ReadStore(path).Profiles)
             {
                 ValidateDefinition(profile);
                 if (!definitions.TryAdd(profile.Id, profile))
@@ -48,12 +44,31 @@ public sealed class S7ProfileRegistry
             }
             if (!definitions.ContainsKey("tc"))
                 throw new ArgumentException("点位配置必须包含 tc 堆垛机模板。");
+            // 模板包可附带项目族点位(如专用机型),与平台点位共用同一命名空间,标识冲突即失败。
+            foreach (var additional in additionalPaths ?? Enumerable.Empty<string>())
+            {
+                foreach (var profile in ReadStore(additional).Profiles)
+                {
+                    ValidateDefinition(profile);
+                    if (!definitions.TryAdd(profile.Id, profile))
+                        throw new ArgumentException($"模板附加点位标识与现有模板冲突:{profile.Id}({additional})。");
+                }
+            }
             _profiles = definitions;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             throw new InvalidOperationException($"无法加载 S7 点位模板 {path}：{ex.Message}", ex);
         }
+    }
+
+    private static ProfileStore ReadStore(string path)
+    {
+        var store = JsonSerializer.Deserialize<ProfileStore>(File.ReadAllText(path), JsonOptions)
+            ?? throw new JsonException("点位模板配置不能为空。");
+        if (store.Version != 1 || store.Profiles is null)
+            throw new JsonException("点位模板配置必须使用 version: 1，且包含 profiles 数组。");
+        return store;
     }
 
     public IReadOnlyList<S7ProfileDefinition> List() =>

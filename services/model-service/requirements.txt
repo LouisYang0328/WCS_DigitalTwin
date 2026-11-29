@@ -1,0 +1,5 @@
+# 可选依赖：只有照片标定（P4）需要；DXF 流水线与 Worker 本体仅用标准库。
+# 安装：python -m pip install -r services/model-service/requirements.txt
+numpy>=1.26
+scipy>=1.11
+Pillow>=10.0

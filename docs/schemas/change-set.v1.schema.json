@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wcs.local/schemas/change-set.v1.schema.json",
+  "title": "ChangeSet V1",
+  "description": "一次变更提案：以 baseVersion 为基线，逐字段给出原值/新值与证据。任何修改（人工、AI 或局部优化）都要落成变更集，才能进入校验与发布流程；不允许原地修改草稿或已发布版本。",
+  "type": "object",
+  "required": ["schemaVersion", "projectCode", "changeSetId", "baseVersion", "idempotencyKey", "author", "changes"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "projectCode": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,31}$" },
+    "changeSetId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+    "baseVersion": { "type": "string", "minLength": 1, "maxLength": 64, "description": "变更基于的场景版本；与当前版本不符时拒绝应用" },
+    "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+    "author": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "origin": { "enum": ["manual", "ai", "optimizer", "photo"], "description": "提案来源；AI 只写草稿，不发布" },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "level": { "enum": ["E0", "E1", "E2"], "description": "E0 仅外观观察；E1 标定达标；E2 多视角/实测" },
+        "refs": { "type": "array", "items": { "type": "string", "maxLength": 120 } },
+        "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["objectId", "field", "after"],
+        "additionalProperties": true,
+        "properties": {
+          "objectId": { "type": "string" },
+          "field": {
+            "type": "string",
+            "pattern": "^(position|yawDeg|size|templateId|templateVersion|params|binding)\\.[A-Za-z][A-Za-z0-9.]*$",
+            "description": "只允许修改结构/参数/绑定字段；不允许改 id、kind、floor 等身份字段"
+          },
+          "before": { "description": "原值；新增字段可为 null" },
+          "after": { "description": "新值" },
+          "unit": { "enum": ["m", "deg", "count", "text"] },
+          "evidenceRef": { "type": "string", "maxLength": 120 },
+          "allowedRange": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+        }
+      }
+    },
+    "validationId": { "type": ["string", "null"], "maxLength": 64, "description": "校验通过后回填；草稿被再次修改即失效" },
+    "confirmedBy": { "type": ["string", "null"], "maxLength": 64 }
+  }
+}

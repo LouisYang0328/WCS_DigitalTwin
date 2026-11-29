@@ -1,3 +1,4 @@
+using WcsGateway.Data;
 using WcsGateway.S7;
 using WcsGateway.S7.Profiles;
 using WcsGateway.S7.Transport;
@@ -11,10 +12,17 @@ public static class GatewayServices
         var gateway = configuration.GetSection("Gateway").Get<GatewayOptions>() ?? new GatewayOptions();
         var polling = configuration.GetSection("S7").Get<S7PollingOptions>() ?? new S7PollingOptions();
         polling.Validate();
-        var profiles = new S7ProfileRegistry(ResolvePath(gateway.ProfilesFile, webRoot));
+        // 模板包先于点位注册表创建:模板附带的点位文件合并进全局命名空间。
+        var templates = new TemplateStore(webRoot);
+        services.AddSingleton(templates);
+        var profiles = new S7ProfileRegistry(ResolvePath(gateway.ProfilesFile, webRoot), templates.AdditionalProfilePaths());
         services.AddSingleton(profiles);
         services.AddSingleton(polling);
-        services.AddSingleton(new ConnectionConfigStore(ResolvePath(gateway.ConfigFile, webRoot), profiles));
+        services.AddSingleton(new ProjectConnectionStores(gateway, webRoot, profiles));
+        services.AddSingleton(new ProjectIntegrationStores(gateway, webRoot));
+        services.AddSingleton<IntegrationTester>();
+        services.AddSingleton<IntegrationDatabaseCatalog>();
+        services.AddSingleton(new CadFileStore(gateway, webRoot));
         services.AddSingleton<IPlcClientFactory, PlcClientFactory>();
         services.AddSingleton<S7ConnectionManager>();
         services.AddHostedService(provider => provider.GetRequiredService<S7ConnectionManager>());

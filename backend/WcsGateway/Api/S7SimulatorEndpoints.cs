@@ -14,9 +14,10 @@ public static class S7SimulatorEndpoints
         var fleet = endpoints.MapGroup("/api/s7/simulators")
             .RequireAuthorization(WcsGateway.Data.PlatformPolicies.DevSimulator);
         fleet.MapGet("", (S7SimulatorFleet simulators) => Results.Ok(simulators.List()));
-        fleet.MapPost("/connect-all", async (SimulatorConnectAllRequest? request,
+        fleet.MapPost("/connect-all", async (HttpContext context, SimulatorConnectAllRequest? request,
             S7SimulatorFleet simulators, S7ConnectionManager manager) =>
-            Results.Ok(await simulators.ConnectAllAsync(manager, request?.Mode, request?.Codes)));
+            Results.Ok(await simulators.ConnectAllAsync(manager, request?.Mode,
+                WcsGateway.Data.ProjectStore.NormalizeCode(context.Request.Query["project"]), request?.Codes)));
         MapDeviceRoutes(fleet.MapGroup("/{code}"));
         return endpoints;
     }
@@ -42,7 +43,8 @@ public static class S7SimulatorEndpoints
             Results.Ok(fleet.SetMode(Code(context), request.Mode)));
         group.MapPost("/reset", (HttpContext context, S7SimulatorFleet fleet) => Results.Ok(fleet.Reset(Code(context))));
         group.MapPost("/connect", async (HttpContext context, S7SimulatorFleet fleet, S7ConnectionManager manager) =>
-            Results.Ok(await fleet.ConnectGatewayAsync(Code(context), manager)));
+            Results.Ok(await fleet.ConnectGatewayAsync(Code(context), manager,
+                WcsGateway.Data.ProjectStore.NormalizeCode(context.Request.Query["project"]))));
     }
 
     private static string Code(HttpContext context) => context.Request.RouteValues["code"]?.ToString() ?? "TC01";

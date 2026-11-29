@@ -1,0 +1,4840 @@
+{
+  "schemaVersion": 1,
+  "projectCode": "default",
+  "sceneId": "asrs-standard",
+  "version": "1.0.0",
+  "status": "draft",
+  "source": {
+    "kind": "legacy-layout",
+    "hash": "sha256:55210ccd00ec707d175ec9f1fd719809cef25cca9fe6085c86aca121d86237d8",
+    "note": "由 templates/asrs-standard/layout.js 导出的等价场景，坐标已换算为米制世界坐标"
+  },
+  "coordinates": {
+    "unit": "m",
+    "up": "Y",
+    "handedness": "right",
+    "yawUnit": "deg-ccw",
+    "cadUnit": "plan",
+    "cadScale": 0.030098,
+    "cadFlipY": true,
+    "rotationDeg": 0,
+    "offset": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "projection": "legacy-plan",
+    "note": "图纸单位为平面图单位（1329 单位 = 40m）；对象位置已是世界坐标"
+  },
+  "floors": [
+    {
+      "level": 1,
+      "name": "一层",
+      "elevation": 0
+    },
+    {
+      "level": 2,
+      "name": "二层",
+      "elevation": 10
+    }
+  ],
+  "objects": [
+    {
+      "id": "default:*:crane:TC01",
+      "kind": "crane",
+      "floor": "*",
+      "templateId": "crane",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": -13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.8,
+        "length": 40,
+        "height": 20
+      },
+      "params": {
+        "aisle": 0,
+        "spansFloors": [
+          1,
+          2
+        ],
+        "calibrationId": "cal-tc01"
+      },
+      "source": {
+        "drawingNo": "TC01",
+        "entity": "INSERT",
+        "layer": "CRANE"
+      },
+      "assumed": []
+    },
+    {
+      "id": "default:*:crane:TC02",
+      "kind": "crane",
+      "floor": "*",
+      "templateId": "crane",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": -6.5
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.8,
+        "length": 40,
+        "height": 20
+      },
+      "params": {
+        "aisle": 1,
+        "spansFloors": [
+          1,
+          2
+        ],
+        "calibrationId": "cal-tc02"
+      },
+      "source": {
+        "drawingNo": "TC02",
+        "entity": "INSERT",
+        "layer": "CRANE"
+      },
+      "assumed": []
+    },
+    {
+      "id": "default:*:crane:TC03",
+      "kind": "crane",
+      "floor": "*",
+      "templateId": "crane",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.8,
+        "length": 40,
+        "height": 20
+      },
+      "params": {
+        "aisle": 2,
+        "spansFloors": [
+          1,
+          2
+        ],
+        "calibrationId": "cal-tc03"
+      },
+      "source": {
+        "drawingNo": "TC03",
+        "entity": "INSERT",
+        "layer": "CRANE"
+      },
+      "assumed": []
+    },
+    {
+      "id": "default:*:crane:TC04",
+      "kind": "crane",
+      "floor": "*",
+      "templateId": "crane",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 6.5
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.8,
+        "length": 40,
+        "height": 20
+      },
+      "params": {
+        "aisle": 3,
+        "spansFloors": [
+          1,
+          2
+        ],
+        "calibrationId": "cal-tc04"
+      },
+      "source": {
+        "drawingNo": "TC04",
+        "entity": "INSERT",
+        "layer": "CRANE"
+      },
+      "assumed": []
+    },
+    {
+      "id": "default:*:crane:TC05",
+      "kind": "crane",
+      "floor": "*",
+      "templateId": "crane",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.8,
+        "length": 40,
+        "height": 20
+      },
+      "params": {
+        "aisle": 4,
+        "spansFloors": [
+          1,
+          2
+        ],
+        "calibrationId": "cal-tc05"
+      },
+      "source": {
+        "drawingNo": "TC05",
+        "entity": "INSERT",
+        "layer": "CRANE"
+      },
+      "assumed": []
+    },
+    {
+      "id": "default:1:conveyor:1001",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": 14.4922
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.6965,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1001",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1002",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": 14.4922
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.6965,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1002",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1003",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": 11.3802
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8205,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1003",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1004",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": 11.3802
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8205,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1004",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1006",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": 8.0439
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.7998,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1006",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1007",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": 8.0439
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.7998,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1007",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1008",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 0,
+        "z": 11.3802
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8205,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1008",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1009",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 0,
+        "z": 11.3802
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8205,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1009",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1010",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": 4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1010",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1011",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": 4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1011",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1012",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": 1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1012",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1013",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": 1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1013",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1014",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 0,
+        "z": 1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1014",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1015",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 0,
+        "z": 1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1015",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1016",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1016",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1017",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1017",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1018",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": -4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1018",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1019",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": -4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1019",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1020",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 0,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1020",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1021",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 0,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1021",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1022",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": -8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1022",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1023",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": -8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1023",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1024",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1024",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1025",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1025",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1026",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 0,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1026",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1027",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 0,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1027",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1028",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 0,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1028",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1029",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 0,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1029",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1031",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.5049,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 4.6101,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1031",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1032",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 2.5884,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.5265,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1032",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1033",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 6.0497,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.346,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1033",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1034",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 8.3521,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.209,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1034",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1035",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 13.1828,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.8275,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1035",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1036",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 15.8766,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.51,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1036",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1037",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 21.0835,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 4.0382,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1037",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1038",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 23.5064,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.7575,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1038",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1039",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 27.8555,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.1353,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1039",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1040",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 30.8653,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 2.8343,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1040",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1041",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 27.8555,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.1353,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1041",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1042",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 23.2807,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.209,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1042",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1043",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 19.684,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.2391,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1043",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1044",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 15.997,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.2692,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1044",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1045",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 12.0542,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.4498,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1045",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1046",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 8.3521,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.209,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1046",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1047",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 5.9293,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.5867,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1047",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1048",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 2.2874,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 3.6469,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1048",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1049",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.8292,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 6.5363,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "header",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1049",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1050",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 14.4922
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.2212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1050",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1051",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 11.3389
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4278,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1051",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1053",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 8.0852
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4072,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1053",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1054",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": 11.3389
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4278,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1054",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1055",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 4.8769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1055",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1056",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1056",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1057",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": 1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1057",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1058",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1058",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1059",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -4.8769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1059",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1060",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1060",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1061",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -8.1231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1061",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1062",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -11.4321
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.5279,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1062",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1063",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -11.4321
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.5279,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1063",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1064",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4421,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1064",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1065",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4421,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1065",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1066",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -18.2699
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4421,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1066",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1067",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 9.541,
+        "y": 0,
+        "z": -18.7525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.7896,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1067",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1068",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 17.216,
+        "y": 0,
+        "z": -18.7525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.7896,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1068",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1069",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 24.4695,
+        "y": 0,
+        "z": -18.7525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.7896,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1069",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1070",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 24.4695,
+        "y": 0,
+        "z": -21.1269
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 2.9092,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1070",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1071",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 20.8879,
+        "y": 0,
+        "z": -21.6095
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.944,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1071",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1072",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 17.216,
+        "y": 0,
+        "z": -21.1269
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 2.9092,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1072",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1073",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 13.3484,
+        "y": 0,
+        "z": -21.6095
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.0886,
+        "length": 1.944,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1073",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1074",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 9.541,
+        "y": 0,
+        "z": -21.1269
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 2.9092,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1074",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1075",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -21.0497
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4421,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1075",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1076",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 12.9672
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1076",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1077",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 6.4836
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.746,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1077",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1078",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": 0
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1078",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1079",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -6.5
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1079",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1080",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.5579,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1080",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1081",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 0,
+        "z": -16.3975
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.2528,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1081",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1082",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -17.7873
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 5.0326,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1082",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1083",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.5579,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1083",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1084",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -7.7722
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 5.7419,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1084",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1085",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": 0
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1085",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1086",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": 6.4836
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.3363,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1086",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1087",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": 9.1384
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.9233,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1087",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1088",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 13.3333,
+        "y": 0,
+        "z": -25.4703
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.6351,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1088",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1089",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 17.216,
+        "y": 0,
+        "z": -25.4703
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.6351,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1089",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1090",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 20.8879,
+        "y": 0,
+        "z": -25.4703
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.6351,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1090",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1091",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 24.4695,
+        "y": 0,
+        "z": -25.4703
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.6351,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1091",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1092",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 9.541,
+        "y": 0,
+        "z": -23.6171
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.0212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1092",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1093",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 9.541,
+        "y": 0,
+        "z": -25.4703
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.6351,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1093",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1094",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 13.3333,
+        "y": 0,
+        "z": -23.6171
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.0212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1094",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1095",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 17.216,
+        "y": 0,
+        "z": -23.6171
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.0212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1095",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1096",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 20.8879,
+        "y": 0,
+        "z": -23.6171
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.0212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1096",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1097",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 24.4695,
+        "y": 0,
+        "z": -23.6171
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.0212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1097",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1099",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": -3.6166
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.5194,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1099",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:conveyor:1100",
+      "kind": "conveyor",
+      "floor": "1",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 0,
+        "z": 3.8237
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 2.9336,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "1100",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:1:rack:RA1F",
+      "kind": "rack",
+      "floor": "1",
+      "templateId": "rack",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 20,
+        "y": 0,
+        "z": 0
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 40,
+        "length": 29.05,
+        "height": 10
+      },
+      "params": {
+        "aisles": 5,
+        "bays": 20,
+        "levels": 5,
+        "bayW": 2,
+        "levelH": 2,
+        "rackD": 1.15,
+        "aisleW": 1.9,
+        "pitch": 6.5
+      },
+      "source": {
+        "drawingNo": "RA1F",
+        "entity": "BLOCK",
+        "layer": "RACK"
+      },
+      "assumed": [
+        "levels"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2001",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": 14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.6965,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2001",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2002",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": 14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.6965,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2002",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2003",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": 11.4182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2003",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2004",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": 11.4182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2004",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2005",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 10,
+        "z": 11.4182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2005",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2006",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 10,
+        "z": 11.4182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2006",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2007",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": 8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2007",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2008",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": 8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2008",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2009",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": 4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2009",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2010",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": 4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2010",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2011",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 10,
+        "z": 4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2011",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2012",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 10,
+        "z": 4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2012",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2013",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": 1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2013",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2014",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": 1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2014",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2015",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2015",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2016",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2016",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2017",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 10,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2017",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2018",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 10,
+        "z": -1.5818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2018",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2019",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": -4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2019",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2020",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": -4.9182
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2020",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2021",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": -8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2021",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2022",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": -8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2022",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2023",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 10,
+        "z": -8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2023",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2024",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 10,
+        "z": -8.0818
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 0.8101,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2024",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2025",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2025",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2026",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2026",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2027",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 10,
+        "z": -11.4502
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8741,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2027",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2028",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -1.234,
+        "y": 10,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6605,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2028",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2029",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -2.9496,
+        "y": 10,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2029",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2030",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -8.0963,
+        "y": 10,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.7207,
+        "length": 0.8244,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2030",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2031",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.2212,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2031",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2032",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 11.3769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2032",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2033",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 8.1231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2033",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2034",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 4.8769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2034",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2035",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2035",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2036",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2036",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2037",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -4.8769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2037",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2038",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -8.1231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2038",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2039",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -11.4321
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.5279,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2039",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2040",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4421,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2040",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2041",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": -14.525
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4421,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2041",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2042",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": -11.4321
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.5279,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2042",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2043",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": -8.1231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2043",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2044",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": -1.6231
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2044",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2045",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": 4.8769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2045",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2046",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": 11.3769
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.1187,
+        "length": 1.4175,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "junction",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2046",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2047",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2047",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2048",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 6.5
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2048",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2049",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": 0
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2049",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2050",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -6.5
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.7788,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2050",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2051",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -4.3642,
+        "y": 10,
+        "z": -13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.5579,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2051",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2052",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": -13
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 1.5579,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2052",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2053",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": -4.8731
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 5.0325,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2053",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2054",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": 1.6269
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 5.0325,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2054",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2055",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -6.6817,
+        "y": 10,
+        "z": 8.1269
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 0.6973,
+        "length": 5.0325,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "trunk",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2055",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:conveyor:2056",
+      "kind": "conveyor",
+      "floor": "2",
+      "templateId": "conveyor",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": -9.8269,
+        "y": 10,
+        "z": -14.5443
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 1.6906,
+        "length": 1.2491,
+        "height": 0.64
+      },
+      "params": {
+        "segment": "branch",
+        "surfaceHeight": 0.56
+      },
+      "source": {
+        "drawingNo": "2056",
+        "entity": "LWPOLYLINE",
+        "layer": "CONV"
+      },
+      "assumed": [
+        "height"
+      ]
+    },
+    {
+      "id": "default:2:rack:RA2F",
+      "kind": "rack",
+      "floor": "2",
+      "templateId": "rack",
+      "templateVersion": "1.0.0",
+      "position": {
+        "x": 20,
+        "y": 10,
+        "z": 0
+      },
+      "yawDeg": 0,
+      "size": {
+        "width": 40,
+        "length": 29.05,
+        "height": 10
+      },
+      "params": {
+        "aisles": 5,
+        "bays": 20,
+        "levels": 5,
+        "bayW": 2,
+        "levelH": 2,
+        "rackD": 1.15,
+        "aisleW": 1.9,
+        "pitch": 6.5
+      },
+      "source": {
+        "drawingNo": "RA2F",
+        "entity": "BLOCK",
+        "layer": "RACK"
+      },
+      "assumed": [
+        "levels"
+      ]
+    }
+  ],
+  "warnings": [
+    "1F 图纸缺少 1005/1030/1052/1098，不得凭空补编号",
+    "货架层高与堆垛机高度为模板假定值，未经现场实测",
+    "该文档由旧布局导出，未包含墙体、立柱与真实标高"
+  ]
+}
