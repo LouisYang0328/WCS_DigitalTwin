@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.3982316">
-  <PropertyGroup>
-    <StartupCommand>npm run dev</StartupCommand>
-    <BuildCommand>npm run build</BuildCommand>
-    <BuildOutputFolder>$(MSBuildProjectDirectory)\..\app</BuildOutputFolder>
-  </PropertyGroup>
-</Project>
