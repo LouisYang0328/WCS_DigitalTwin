@@ -2,10 +2,29 @@
 **/obj/
 tests/artifacts/
 .vs/
+.idea/
 *.user
 *.log
 *.tmp
 
 web/node_modules/
 web/.vite/
+web/.env.local
+web/.env.*.local
+/app/
+__pycache__/
+*.py[cod]
+/.workbuddy/
 backend/WcsGateway/appsettings.Local.json
+# 集成互联配置含数据库/Redis 密码,不入库(空模板可由部署侧生成)。
+backend/WcsGateway/data/projects/**/integrations.json
+# 项目 CAD 图纸是二进制交付物且可能涉密,不入库。
+backend/WcsGateway/data/projects/**/cad/
+# 建模资产(DXF 原件/照片)与作业临时文件:现场数据,不入库。
+backend/WcsGateway/data/projects/**/modeling/
+# 项目 AI 配置含厂商 API Key 明文,只存服务端,不入库。
+backend/WcsGateway/data/projects/**/ai-config.json
+# 项目问答对话日志(txt,按天分文件):现场数据,不入库。
+backend/WcsGateway/data/projects/**/log/
+# 本机设备连接与现场地址不随源码发布。
+backend/WcsGateway/data/projects/**/connections.json
