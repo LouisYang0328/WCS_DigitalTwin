@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 项目路由 /p/:code/* 为多级路径，相对 URL（api/*、./bundle/*）必须以站点根解析，
+     否则深层路由下会错误拼出 /p/default/api/* → 404；F5 刷新深路由时 bundle 也会 404。 -->
+<base href="/">
 <title>WCS 数字孪生 · 三维现场</title>
 </head>
 <body>
