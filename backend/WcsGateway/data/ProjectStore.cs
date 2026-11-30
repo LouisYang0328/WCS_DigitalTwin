@@ -105,6 +105,12 @@ public sealed partial class ProjectStore(PlatformDatabase database, TemplateStor
     public async Task<ProjectRecord?> GetAsync(string code, CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
+        return await GetAsync(connection, code, cancellationToken);
+    }
+
+    private static async Task<ProjectRecord?> GetAsync(MySqlConnection connection, string code,
+        CancellationToken cancellationToken)
+    {
         await using var command = new MySqlCommand("""
             SELECT id, code, name, customer, template, features_json, theme_json, active
             FROM projects WHERE code = @code LIMIT 1
@@ -133,14 +139,18 @@ public sealed partial class ProjectStore(PlatformDatabase database, TemplateStor
         var theme = ProjectThemeValidator.Validate(request.Theme ?? manifest?.Theme);
         // 模板建模结构(楼层+库区)在注册项目时一并落地,新项目开箱即带结构。
         var templateModel = manifest?.Model is null ? null : ProjectModelValidator.Validate(manifest.Model);
+        var preset = manifest?.Dashboard;
+        var presetPanels = preset?.Panels is { Count: > 0 } panels
+            ? JsonSerializer.Serialize(panels, JsonOptions) : DashboardDefaults.PanelsJson;
         var id = Guid.NewGuid().ToString("D");
         await using var connection = await database.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
             await using var command = new MySqlCommand("""
                 INSERT INTO projects (id, code, name, customer, template, features_json, theme_json, active, created_at, updated_at)
                 VALUES (@id, @code, @name, @customer, @template, @features, @theme, 1, @now, @now)
-                """, connection);
+                """, connection, transaction);
             command.Parameters.AddWithValue("@id", id);
             command.Parameters.AddWithValue("@code", code);
             command.Parameters.AddWithValue("@name", name);
@@ -155,16 +165,14 @@ public sealed partial class ProjectStore(PlatformDatabase database, TemplateStor
         {
             throw new ArgumentException("项目编码已存在。");
         }
-        await AuditAsync(connection, actor, "project.create", code, $"name={name};template={template}", cancellationToken);
+        await AuditAsync(connection, actor, "project.create", code, $"name={name};template={template}", cancellationToken,
+            transaction);
         // 看板按项目隔离:注册项目即种子一行看板配置,行 id 即项目编码;模板可提供看板预置。
-        var preset = manifest?.Dashboard;
-        var presetPanels = preset?.Panels is { Count: > 0 } panels
-            ? JsonSerializer.Serialize(panels, JsonOptions) : DashboardDefaults.PanelsJson;
         await using (var dashboard = new MySqlCommand("""
             INSERT IGNORE INTO dashboard_configs
             (id, title, refresh_seconds, task_target, task_rate_target, cell_target, panels_json, updated_by, updated_at)
             VALUES (@code, @title, @refresh, @taskTarget, @taskRate, @cellTarget, @panels, 'system', UTC_TIMESTAMP(6))
-            """, connection))
+            """, connection, transaction))
         {
             dashboard.Parameters.AddWithValue("@code", code);
             dashboard.Parameters.AddWithValue("@title", preset?.Title ?? $"{name} · 任务库位报警");
@@ -175,22 +183,23 @@ public sealed partial class ProjectStore(PlatformDatabase database, TemplateStor
             dashboard.Parameters.AddWithValue("@panels", presetPanels);
             await dashboard.ExecuteNonQueryAsync(cancellationToken);
         }
-        // 与项目注册同一连接落库,避免项目已建、建模缺失的半成品状态。
+        // 与项目注册、看板和审计一起提交，避免留下半初始化的项目。
         if (templateModel is not null)
         {
             await using var model = new MySqlCommand("""
                 INSERT INTO project_models (code, model_json, updated_by, updated_at)
                 VALUES (@code, @model, @actor, UTC_TIMESTAMP(6))
-                """, connection);
+                """, connection, transaction);
             model.Parameters.AddWithValue("@code", code);
             model.Parameters.AddWithValue("@model", ProjectModelValidator.ToJson(templateModel).ToJsonString());
             model.Parameters.AddWithValue("@actor", actor);
             await model.ExecuteNonQueryAsync(cancellationToken);
             await AuditAsync(connection, actor, "project.model", code,
                 $"source=template;floors={templateModel.Floors.Count};zones={templateModel.Zones.Count}",
-                cancellationToken);
+                cancellationToken, transaction);
         }
-        return (await GetAsync(code, cancellationToken))!;
+        await transaction.CommitAsync(cancellationToken);
+        return (await GetAsync(connection, code, cancellationToken))!;
     }
 
     public async Task<ProjectRecord?> UpdateAsync(string code, ProjectUpdateRequest request, string actor,
@@ -226,7 +235,7 @@ public sealed partial class ProjectStore(PlatformDatabase database, TemplateStor
         await AuditAsync(connection, actor, "project.update", code,
             $"active={active};features={string.Join(',', features.Where(pair => pair.Value).Select(pair => pair.Key))}",
             cancellationToken);
-        return await GetAsync(code, cancellationToken);
+        return await GetAsync(connection, code, cancellationToken);
     }
 
     /// <summary>项目建模结构(楼层+库区)。缺行回落空结构,由调用方决定默认展示。</summary>
@@ -329,12 +338,12 @@ public sealed partial class ProjectStore(PlatformDatabase database, TemplateStor
     }
 
     private static async Task AuditAsync(MySqlConnection connection, string actor, string action, string target,
-        string? detail, CancellationToken cancellationToken)
+        string? detail, CancellationToken cancellationToken, MySqlTransaction? transaction = null)
     {
         await using var command = new MySqlCommand("""
             INSERT INTO audit_logs (actor, action, target, detail, created_at)
             VALUES (@actor, @action, @target, @detail, @now)
-            """, connection);
+            """, connection, transaction);
         command.Parameters.AddWithValue("@actor", actor);
         command.Parameters.AddWithValue("@action", action);
         command.Parameters.AddWithValue("@target", target);

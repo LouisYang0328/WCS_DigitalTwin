@@ -13,6 +13,7 @@ public sealed class PlatformDatabase
 {
     private readonly MySqlOptions _options;
     private readonly SecurityOptions _security;
+    private readonly PlatformOptions _platform;
     private readonly ILogger<PlatformDatabase> _logger;
     private readonly IReadOnlyList<IPlatformSeedStep> _seedSteps;
     private MySqlDataSource? _source;
@@ -22,10 +23,11 @@ public sealed class PlatformDatabase
     public string? LastError { get; private set; }
 
     public PlatformDatabase(MySqlOptions options, SecurityOptions security, ILogger<PlatformDatabase> logger,
-        IEnumerable<IPlatformSeedStep>? seedSteps = null)
+        IEnumerable<IPlatformSeedStep>? seedSteps = null, PlatformOptions? platform = null)
     {
         _options = options;
         _security = security;
+        _platform = platform ?? new PlatformOptions();
         _logger = logger;
         _seedSteps = seedSteps?.ToArray() ?? [];
     }
@@ -33,9 +35,7 @@ public sealed class PlatformDatabase
     public async Task<MySqlConnection> OpenAsync(CancellationToken cancellationToken = default)
     {
         if (!IsReady || _source is null) throw new InvalidOperationException("MySQL 尚未初始化完成，请稍后重试。");
-        var connection = _source.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
-        return connection;
+        return await _source.OpenConnectionAsync(cancellationToken);
     }
 
     public async Task<string> CheckAsync(CancellationToken cancellationToken = default)
@@ -107,16 +107,7 @@ public sealed class PlatformDatabase
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var password = string.IsNullOrWhiteSpace(_security.BootstrapAdminPassword) ? "0000" : _security.BootstrapAdminPassword;
-        await using (var command = new MySqlCommand("""
-            INSERT IGNORE INTO users (id, username, display_name, password_hash, role, enabled, created_at, updated_at)
-            VALUES (@id, 'sa', '超级管理员', @password, 'super_admin', 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-            """, db))
-        {
-            command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue("@password", PasswordHasher.Hash(password));
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await SeedAdminAsync(db, cancellationToken);
 
         await using var dashboard = new MySqlCommand("""
             INSERT IGNORE INTO dashboard_configs
@@ -149,6 +140,33 @@ public sealed class PlatformDatabase
 
         foreach (var step in _seedSteps)
             await step.SeedAsync(db, cancellationToken);
+    }
+
+    private async Task SeedAdminAsync(MySqlConnection connection, CancellationToken cancellationToken)
+    {
+        // 已初始化的库不依赖引导口令，也不重置或重新启用已有账号。
+        await using (var existing = new MySqlCommand("""
+            SELECT 1 FROM users WHERE username = 'sa' OR (enabled = 1 AND role = @role) LIMIT 1
+            """, connection))
+        {
+            existing.Parameters.AddWithValue("@role", PlatformRoles.SuperAdmin);
+            if (await existing.ExecuteScalarAsync(cancellationToken) is not null) return;
+        }
+
+        var password = _security.BootstrapAdminPassword;
+        if (_platform.IsWorkbench && string.IsNullOrWhiteSpace(password))
+            password = "0000";
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 4 || (!_platform.IsWorkbench && password == "0000"))
+            throw new InvalidOperationException("首次初始化 Runtime 数据库需要通过 Security__BootstrapAdminPassword 设置非默认管理员密码。");
+
+        await using var command = new MySqlCommand("""
+            INSERT IGNORE INTO users (id, username, display_name, password_hash, role, enabled, created_at, updated_at)
+            VALUES (@id, 'sa', '超级管理员', @password, @role, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+            """, connection);
+        command.Parameters.AddWithValue("@role", PlatformRoles.SuperAdmin);
+        command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("@password", PasswordHasher.Hash(password));
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static readonly string[] SchemaStatements =

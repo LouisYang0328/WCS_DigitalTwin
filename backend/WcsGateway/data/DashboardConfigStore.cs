@@ -14,6 +14,12 @@ public sealed class DashboardConfigStore(PlatformDatabase database)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
         await EnsureSeededAsync(connection, project, cancellationToken);
+        return await ReadAsync(connection, project, cancellationToken);
+    }
+
+    private static async Task<DashboardConfigResponse> ReadAsync(MySqlConnection connection, string project,
+        CancellationToken cancellationToken)
+    {
         await using var command = new MySqlCommand("""
             SELECT id, title, refresh_seconds, task_target, task_rate_target, cell_target, panels_json, updated_by, updated_at
             FROM dashboard_configs WHERE id = @id LIMIT 1
@@ -65,7 +71,7 @@ public sealed class DashboardConfigStore(PlatformDatabase database)
         audit.Parameters.AddWithValue("@now", DateTime.UtcNow);
         await audit.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return await GetAsync(project, cancellationToken);
+        return await ReadAsync(connection, project, cancellationToken);
     }
 
     private static async Task EnsureSeededAsync(MySqlConnection connection, string project,

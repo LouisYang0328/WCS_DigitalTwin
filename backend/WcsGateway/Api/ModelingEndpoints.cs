@@ -390,58 +390,33 @@ public static partial class ModelingEndpoints
                 var changeSetId = changeSet["changeSetId"]?.GetValue<string>() ?? "";
                 if (idempotencyKey.Length is < 8 or > 128)
                     return Results.BadRequest(new { detail = "幂等键需为 8–128 个字符。" });
+                if (changeSetId.Length > 64)
+                    return Results.BadRequest(new { detail = "变更集标识不能超过 64 个字符。" });
 
-                var existing = await store.FindChangesetAsync(project, target, idempotencyKey, cancellationToken);
-                if (existing is not null && !string.IsNullOrWhiteSpace(existing.ResultVersion))
-                    return Results.Ok(new
-                    {
-                        replayed = true,
-                        status = existing.Status,
-                        resultVersion = existing.ResultVersion,
-                        report = existing.ReportJson is null ? null : JsonNode.Parse(existing.ReportJson)
-                    });
-
-                var found = await store.GetAsync(project, target, version, cancellationToken);
-                if (found is null) return Results.NotFound(new { detail = "基线版本不存在。" });
-                if (!await store.IsHeadAsync(project, target, version, cancellationToken))
-                    return Results.Conflict(new { detail = "基线不是最新版本，请拉取最新草稿后重新提交变更。" });
-
-                var document = (JsonObject)JsonNode.Parse(found.Value.DocJson)!;
-                var outcome = ChangeSetApplier.Apply(document, changeSet, project);
-                if (!outcome.Ok)
+                var result = await store.CommitManualChangeAsync(project, target, version, changeSet, idempotencyKey,
+                    changeSetId, Actor(context), cancellationToken);
+                return result.Status switch
                 {
-                    var rejected = ValidationJson(ValidationReport.Create("change-set", outcome.Issues, 0));
-                    await store.RecordChangesetAsync(project, target, idempotencyKey, changeSetId, version,
-                        null, "rejected", rejected.ToJsonString(), Actor(context), cancellationToken);
-                    return Results.UnprocessableEntity(new { detail = "变更集未通过校验。", report = rejected });
-                }
-
-                var nextVersion = await store.NextVersionAsync(project, target, cancellationToken);
-                outcome.Document!["version"] = nextVersion;
-                var validated = SceneDocumentValidator.Validate(outcome.Document, project);
-                if (validated.Report.Status == "fail")
-                {
-                    var rejected = ValidationJson(validated.Report);
-                    await store.RecordChangesetAsync(project, target, idempotencyKey, changeSetId, version,
-                        null, "rejected", rejected.ToJsonString(), Actor(context), cancellationToken);
-                    return Results.UnprocessableEntity(new { detail = "变更后的文档未通过校验。", report = rejected });
-                }
-
-                var info = await store.ImportAsync(project, target, outcome.Document!.ToJsonString(), nextVersion,
-                    version, null, validated.Report.Summary.Objects, Actor(context), cancellationToken);
-                var applied = ValidationJson(ValidationReport.Create("change-set", outcome.Issues,
-                    validated.Report.Summary.Objects));
-                await store.RecordChangesetAsync(project, target, idempotencyKey, changeSetId, version,
-                    nextVersion, "applied", applied.ToJsonString(), Actor(context), cancellationToken);
-                return Results.Created(
-                    $"/api/projects/{project}/modeling/scenes/{nextVersion}?sceneId={target}",
-                    new
+                    SceneMutationStatus.Replayed => Results.Ok(new
                     {
-                        info = ToSceneResponse(info),
-                        applied = outcome.Applied,
-                        report = applied,
-                        validation = ValidationJson(validated.Report)
-                    });
+                        replayed = true, status = "applied", result.ResultVersion, report = result.Report
+                    }),
+                    SceneMutationStatus.Missing => Results.NotFound(new { detail = result.Detail }),
+                    SceneMutationStatus.Conflict => Results.Conflict(new { detail = result.Detail }),
+                    SceneMutationStatus.Rejected => Results.UnprocessableEntity(new
+                    {
+                        detail = result.Detail, report = result.Report
+                    }),
+                    SceneMutationStatus.Created => Results.Created($"/api/projects/{project}/modeling/scenes/{result.ResultVersion}?sceneId={target}",
+                        new
+                        {
+                            info = ToSceneResponse(result.Info!),
+                            result.Applied,
+                            report = result.Report,
+                            validation = ValidationJson(result.Validation!)
+                        }),
+                    _ => throw new InvalidOperationException("场景变更返回了未知状态。")
+                };
             });
 
         MapPhotoWorkbenchEndpoints(endpoints);
@@ -572,51 +547,23 @@ public static partial class ModelingEndpoints
 
         // 批准：走与人工变更集完全相同的"应用→校验→新版本"路径。
         write.MapPost("/ai/proposals/{id}/approve", async (string code, string id, string? sceneId,
-                HttpContext context, SceneVersionStore store, AiProposalStore proposals,
-                CancellationToken cancellationToken) =>
+                HttpContext context, SceneVersionStore store, CancellationToken cancellationToken) =>
             {
                 var project = ProjectStore.NormalizeCode(code);
-                var proposal = await proposals.GetAsync(project, id, cancellationToken);
-                if (proposal is null) return Results.NotFound(new { detail = "提案不存在。" });
-                if (proposal.Status != "pending") return Results.Conflict(new { detail = $"提案已是 {proposal.Status} 状态。" });
-                var target = string.IsNullOrWhiteSpace(sceneId) ? proposal.SceneId : sceneId.Trim();
-                if (!await store.IsHeadAsync(project, target, proposal.BaseVersion, cancellationToken))
+                var result = await store.ApproveSceneProposalAsync(project, id, sceneId, Actor(context), cancellationToken);
+                return result.Status switch
                 {
-                    await proposals.DecideAsync(project, id, "rejected", Actor(context), null,
-                        "{\"code\":\"STALE_BASE\",\"detail\":\"基线已过期\"}", cancellationToken);
-                    return Results.Conflict(new { detail = "基线已过期，提案作废；请基于最新版本重新生成。" });
-                }
-                var found = await store.GetAsync(project, target, proposal.BaseVersion, cancellationToken);
-                if (found is null) return Results.NotFound(new { detail = "基线版本不存在。" });
-                var document = (JsonObject)JsonNode.Parse(found.Value.DocJson)!;
-                var changeSet = JsonNode.Parse(proposal.ChangeSetJson) as JsonObject
-                    ?? throw new ArgumentException("提案变更集损坏。");
-                var outcome = ChangeSetApplier.Apply(document, changeSet, project);
-                if (!outcome.Ok)
-                {
-                    await proposals.DecideAsync(project, id, "rejected", Actor(context), null,
-                        ValidationJson(ValidationReport.Create("change-set", outcome.Issues, 0)).ToJsonString(),
-                        cancellationToken);
-                    return Results.UnprocessableEntity(new
+                    SceneMutationStatus.Missing => Results.NotFound(new { detail = result.Detail }),
+                    SceneMutationStatus.Conflict => Results.Conflict(new { detail = result.Detail }),
+                    SceneMutationStatus.Rejected => Results.UnprocessableEntity(new
                     {
-                        detail = "提案在应用时未通过校验，已标记拒绝。",
-                        report = ValidationJson(ValidationReport.Create("change-set", outcome.Issues, 0))
-                    });
-                }
-                var nextVersion = await store.NextVersionAsync(project, target, cancellationToken);
-                outcome.Document!["version"] = nextVersion;
-                var validated = SceneDocumentValidator.Validate(outcome.Document, project);
-                if (validated.Report.Status == "fail")
-                {
-                    await proposals.DecideAsync(project, id, "rejected", Actor(context), null,
-                        ValidationJson(validated.Report).ToJsonString(), cancellationToken);
-                    return Results.UnprocessableEntity(new { detail = "变更后的文档未通过校验。", report = ValidationJson(validated.Report) });
-                }
-                var info = await store.ImportAsync(project, target, outcome.Document!.ToJsonString(), nextVersion,
-                    proposal.BaseVersion, null, validated.Report.Summary.Objects, Actor(context), cancellationToken);
-                await proposals.DecideAsync(project, id, "approved", Actor(context), nextVersion, null, cancellationToken);
-                return Results.Created($"/api/projects/{project}/modeling/scenes/{nextVersion}?sceneId={target}",
-                    new { info = ToSceneResponse(info), proposal = ToProposalResponse((await proposals.GetAsync(project, id, cancellationToken))!) });
+                        detail = result.Detail, report = ValidationJson(result.Report!)
+                    }),
+                    SceneMutationStatus.Created => Results.Created(
+                        $"/api/projects/{project}/modeling/scenes/{result.Info!.Version}?sceneId={result.Info.SceneId}",
+                        new { info = ToSceneResponse(result.Info), proposal = ToProposalResponse(result.Proposal!) }),
+                    _ => throw new InvalidOperationException("提案审批返回了未知状态。")
+                };
             });
 
         write.MapPost("/ai/proposals/{id}/reject", async (string code, string id, HttpContext context,
@@ -816,27 +763,7 @@ public static partial class ModelingEndpoints
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    private static JsonObject ValidationJson(ValidationReport report) => new()
-    {
-        ["schemaVersion"] = report.SchemaVersion,
-        ["target"] = report.Target,
-        ["status"] = report.Status,
-        ["checkedAt"] = report.CheckedAt.ToString("O"),
-        ["issues"] = new JsonArray(report.Issues.Select(issue => (JsonNode)new JsonObject
-        {
-            ["severity"] = issue.Severity,
-            ["code"] = issue.Code,
-            ["path"] = issue.Path,
-            ["message"] = issue.Message,
-            ["objectId"] = issue.ObjectId
-        }).ToArray()),
-        ["summary"] = new JsonObject
-        {
-            ["errors"] = report.Summary.Errors,
-            ["warnings"] = report.Summary.Warnings,
-            ["objects"] = report.Summary.Objects
-        }
-    };
+    private static JsonObject ValidationJson(ValidationReport report) => SceneVersionStore.ValidationJson(report);
 
     private static JsonNode? ParseOutput(string json)
     {

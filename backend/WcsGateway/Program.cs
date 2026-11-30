@@ -30,6 +30,14 @@ app.Use(async (context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
     try { await next(); }
+    catch (BadHttpRequestException ex) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = ex.StatusCode;
+        var detail = ex.StatusCode == StatusCodes.Status413PayloadTooLarge
+            ? "请求体超过允许大小。"
+            : "请求格式无效。";
+        await context.Response.WriteAsJsonAsync(new { detail });
+    }
     catch (ArgumentException ex) when (!context.Response.HasStarted)
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -118,11 +126,11 @@ if (isWorkbench)
     app.MapGet("/p/{code}/simulator", (HttpContext context) =>
         RequirePageRole(context, indexPage, PlatformRoles.Engineer));
 }
-app.MapGet("/api/health", async (PlatformDatabase database) =>
+app.MapGet("/api/health", async (PlatformDatabase database, CancellationToken cancellationToken) =>
 {
     string databaseState;
-    try { databaseState = await database.CheckAsync(); }
-    catch { databaseState = "unavailable"; }
+    try { databaseState = await database.CheckAsync(cancellationToken); }
+    catch (Exception) when (!cancellationToken.IsCancellationRequested) { databaseState = "unavailable"; }
     return Results.Ok(new
     {
         status = "ok",

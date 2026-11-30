@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using MySqlConnector;
 using WcsGateway.Data;
@@ -16,6 +17,22 @@ public sealed record SceneChangesetRecord(string Id, string IdempotencyKey, stri
 public sealed record AtomicSceneChangeResult(bool Replayed, SceneVersionInfo? Info, string? ResultVersion,
     string? Conflict, string ReportJson);
 
+public enum SceneMutationStatus
+{
+    Created,
+    Replayed,
+    Missing,
+    Conflict,
+    Rejected
+}
+
+public sealed record ManualSceneChangeResult(SceneMutationStatus Status, string? Detail = null,
+    SceneVersionInfo? Info = null, int Applied = 0, string? ResultVersion = null,
+    JsonObject? Report = null, ValidationReport? Validation = null);
+
+public sealed record SceneProposalApprovalResult(SceneMutationStatus Status, string? Detail = null,
+    SceneVersionInfo? Info = null, AiProposalRecord? Proposal = null, ValidationReport? Report = null);
+
 /// <summary>
 /// 场景版本库：每个版本不可变，发布只是移动指针。
 ///   - 版本号显式给出时必须未被占用（同版本重复导入=冲突，不能覆盖已发布内容）；
@@ -25,6 +42,14 @@ public sealed record AtomicSceneChangeResult(bool Replayed, SceneVersionInfo? In
 /// </summary>
 public sealed class SceneVersionStore(PlatformDatabase database)
 {
+    private const string Busy = "场景正在被并发修改，请稍后重试。";
+    private const string RequestHashField = "_manualRequestHash";
+    private const string RejectionField = "_manualRejection";
+    private const string InvalidChangeSet = "变更集未通过校验。";
+    private const string InvalidScene = "变更后的文档未通过校验。";
+    private const string StaleManualBase = "基线不是最新版本，请拉取最新草稿后重新提交变更。";
+    private const string StaleProposalBase = "基线已过期，提案作废；请基于最新版本重新生成。";
+    private const string StaleProposalJson = """{"code":"STALE_BASE","detail":"基线已过期"}""";
     private const string Columns = """
         id, project_code, scene_id, version, parent_version, status, doc_hash, object_count,
         source_job_id, created_by, created_at, published_at
@@ -61,7 +86,7 @@ public sealed class SceneVersionStore(PlatformDatabase database)
                 command.Parameters.AddWithValue("@actor", actor);
                 command.Parameters.AddWithValue("@now", DateTime.UtcNow);
                 await command.ExecuteNonQueryAsync(cancellationToken);
-                return (await GetInfoAsync(project, sceneId, target, cancellationToken))!;
+                return (await GetInfoAsync(connection, project, sceneId, target, cancellationToken))!;
             }
             catch (MySqlException ex) when (ex.Number == 1062)
             {
@@ -107,10 +132,16 @@ public sealed class SceneVersionStore(PlatformDatabase database)
         string version, CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
+        return await GetAsync(connection, null, project, sceneId, version, cancellationToken);
+    }
+
+    private static async Task<(string DocJson, SceneVersionInfo Info)?> GetAsync(MySqlConnection connection,
+        MySqlTransaction? transaction, string project, string sceneId, string version, CancellationToken cancellationToken)
+    {
         await using var command = new MySqlCommand($"""
             SELECT {Columns}, doc_json FROM model_scenes
             WHERE project_code = @project AND scene_id = @scene AND version = @version LIMIT 1
-            """, connection);
+            """, connection, transaction);
         command.Parameters.AddWithValue("@project", project);
         command.Parameters.AddWithValue("@scene", sceneId);
         command.Parameters.AddWithValue("@version", version);
@@ -188,7 +219,7 @@ public sealed class SceneVersionStore(PlatformDatabase database)
             await audit.ExecuteNonQueryAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
-        return await GetInfoAsync(project, sceneId, version, cancellationToken);
+        return await GetInfoAsync(connection, project, sceneId, version, cancellationToken);
     }
 
     /// <summary>并发保护：变更集只能基于当前最新版本；否则必须重新拉取基线。</summary>
@@ -211,12 +242,20 @@ public sealed class SceneVersionStore(PlatformDatabase database)
         CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new MySqlCommand("""
+        return await FindChangesetAsync(connection, null, project, sceneId, key, cancellationToken);
+    }
+
+    private static async Task<SceneChangesetRecord?> FindChangesetAsync(MySqlConnection connection,
+        MySqlTransaction? transaction, string project, string sceneId, string key, CancellationToken cancellationToken)
+    {
+        var sql = """
             SELECT id, idempotency_key, change_set_id, base_version, result_version, status, report_json,
                    created_by, created_at
             FROM model_changesets
             WHERE project_code = @project AND scene_id = @scene AND idempotency_key = @key LIMIT 1
-            """, connection);
+            """;
+        if (transaction is not null) sql += " FOR UPDATE";
+        await using var command = new MySqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("@project", project);
         command.Parameters.AddWithValue("@scene", sceneId);
         command.Parameters.AddWithValue("@key", key);
@@ -230,17 +269,17 @@ public sealed class SceneVersionStore(PlatformDatabase database)
             reader.GetString("created_by"), reader.GetDateTime("created_at"));
     }
 
-    public async Task RecordChangesetAsync(string project, string sceneId, string key, string changeSetId,
+    private static async Task RecordChangesetAsync(MySqlConnection connection, MySqlTransaction transaction,
+        string project, string sceneId, string key, string changeSetId,
         string baseVersion, string? resultVersion, string status, string? reportJson, string actor,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new MySqlCommand("""
             INSERT INTO model_changesets
             (id, project_code, scene_id, idempotency_key, change_set_id, base_version, result_version,
              status, report_json, created_by, created_at)
             VALUES (@id, @project, @scene, @key, @changeSet, @base, @result, @status, @report, @actor, @now)
-            """, connection);
+            """, connection, transaction);
         command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
         command.Parameters.AddWithValue("@project", project);
         command.Parameters.AddWithValue("@scene", sceneId);
@@ -255,136 +294,261 @@ public sealed class SceneVersionStore(PlatformDatabase database)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>锁住场景版本范围，原子提交照片修正草稿与幂等记录；进程中断只会两者同时提交或同时回退。</summary>
-    public async Task<AtomicSceneChangeResult> CommitPhotoChangeAsync(string project, string sceneId,
-        string baseVersion, JsonObject document, string key, string changeSetId, string requestHash,
-        JsonObject report, string actor, CancellationToken cancellationToken = default)
+    /// <summary>校验基线、保存新版本和记录幂等结果在同一事务中完成。</summary>
+    public Task<ManualSceneChangeResult> CommitManualChangeAsync(string project, string sceneId, string baseVersion,
+        JsonObject changeSet, string key, string changeSetId, string actor, CancellationToken cancellationToken = default)
     {
-        for (var attempt = 0; attempt < 3; attempt++)
+        var requestHash = Hash(baseVersion + "\n" + changeSet.ToJsonString());
+        return RunSceneMutationAsync(project, async (connection, transaction, _, token) =>
+        {
+            var existing = await FindChangesetAsync(connection, transaction, project, sceneId, key, token);
+            if (existing is not null)
+                return ReplayManualChange(existing, requestHash);
+
+            var versions = await LockSceneVersionsAsync(connection, transaction, project, sceneId, token);
+            if (!versions.Contains(baseVersion, StringComparer.OrdinalIgnoreCase))
+                return new ManualSceneChangeResult(SceneMutationStatus.Missing, "基线版本不存在。");
+            if (versions[0] != baseVersion)
+                return new ManualSceneChangeResult(SceneMutationStatus.Conflict, StaleManualBase);
+
+            var baseline = await GetAsync(connection, transaction, project, sceneId, baseVersion, token);
+            if (baseline is null)
+                return new ManualSceneChangeResult(SceneMutationStatus.Missing, "基线版本不存在。");
+            var nextVersion = AllocateVersion(versions);
+            var change = ApplyChange(baseline.Value.DocJson, changeSet, project, nextVersion);
+            var report = ValidationJson(change.Report);
+            var storedReport = (JsonObject)report.DeepClone();
+            storedReport[RequestHashField] = requestHash;
+            if (change.Document is null)
+            {
+                var detail = change.Validation is null ? InvalidChangeSet : InvalidScene;
+                storedReport[RejectionField] = detail;
+                await RecordChangesetAsync(connection, transaction, project, sceneId, key, changeSetId, baseVersion,
+                    null, "rejected", storedReport.ToJsonString(), actor, token);
+                return new ManualSceneChangeResult(SceneMutationStatus.Rejected, detail, Report: report);
+            }
+
+            var info = await InsertDraftAsync(connection, transaction, project, sceneId, baseVersion, nextVersion,
+                change.Document, change.Report.Summary.Objects, actor, token);
+            await RecordChangesetAsync(connection, transaction, project, sceneId, key, changeSetId, baseVersion,
+                nextVersion, "applied", storedReport.ToJsonString(), actor, token);
+            return new ManualSceneChangeResult(SceneMutationStatus.Created, Info: info, Applied: change.Applied,
+                ResultVersion: nextVersion, Report: report, Validation: change.Validation);
+        }, new ManualSceneChangeResult(SceneMutationStatus.Conflict, Busy), cancellationToken);
+    }
+
+    private static ManualSceneChangeResult ReplayManualChange(SceneChangesetRecord existing, string requestHash)
+    {
+        var report = existing.ReportJson is null ? null : JsonNode.Parse(existing.ReportJson) as JsonObject;
+        var priorHash = report?[RequestHashField]?.ToString();
+        // 老版本人工变更未保存请求摘要，保留仅按幂等键重放的规则。
+        if ((priorHash is not null && priorHash != requestHash) || report?["requestHash"] is not null)
+            return new ManualSceneChangeResult(SceneMutationStatus.Conflict, "该幂等键已用于另一项操作。");
+
+        var detail = report?[RejectionField]?.ToString()
+            ?? (report?["target"]?.ToString() == "change-set" ? InvalidChangeSet : InvalidScene);
+        report?.Remove(RequestHashField);
+        report?.Remove(RejectionField);
+        return existing.ResultVersion is { Length: > 0 } version
+            ? new ManualSceneChangeResult(SceneMutationStatus.Replayed, ResultVersion: version, Report: report)
+            : new ManualSceneChangeResult(SceneMutationStatus.Rejected, detail, Report: report);
+    }
+
+    /// <summary>锁定提案并原子保存审批决定及其场景草稿。</summary>
+    public Task<SceneProposalApprovalResult> ApproveSceneProposalAsync(string project, string id, string? sceneId,
+        string actor, CancellationToken cancellationToken = default) =>
+        RunSceneMutationAsync(project, async (connection, transaction, _, token) =>
+        {
+            var proposal = await AiProposalStore.GetAsync(connection, project, id, token, transaction);
+            if (proposal is null)
+                return new SceneProposalApprovalResult(SceneMutationStatus.Missing, "提案不存在。");
+            if (proposal.Status != "pending")
+                return new SceneProposalApprovalResult(SceneMutationStatus.Conflict, $"提案已是 {proposal.Status} 状态。");
+            var target = proposal.SceneId;
+            if (!string.IsNullOrWhiteSpace(sceneId) && !string.Equals(target, sceneId.Trim(), StringComparison.OrdinalIgnoreCase))
+                return new SceneProposalApprovalResult(SceneMutationStatus.Conflict, "提案不属于指定场景。");
+
+            var versions = await LockSceneVersionsAsync(connection, transaction, project, target, token);
+            if (versions.FirstOrDefault() != proposal.BaseVersion)
+            {
+                await DecideProposalAsync(connection, transaction, proposal, "rejected", actor, null, StaleProposalJson, token);
+                return new SceneProposalApprovalResult(SceneMutationStatus.Conflict, StaleProposalBase);
+            }
+
+            var baseline = await GetAsync(connection, transaction, project, target, proposal.BaseVersion, token);
+            if (baseline is null)
+                return new SceneProposalApprovalResult(SceneMutationStatus.Missing, "基线版本不存在。");
+            var changeSet = JsonNode.Parse(proposal.ChangeSetJson) as JsonObject
+                ?? throw new ArgumentException("提案变更集损坏。");
+            var nextVersion = AllocateVersion(versions);
+            var change = ApplyChange(baseline.Value.DocJson, changeSet, project, nextVersion);
+            if (change.Document is null)
+            {
+                await DecideProposalAsync(connection, transaction, proposal, "rejected", actor, null,
+                    ValidationJson(change.Report).ToJsonString(), token);
+                var detail = change.Validation is null ? "提案在应用时未通过校验，已标记拒绝。" : InvalidScene;
+                return new SceneProposalApprovalResult(SceneMutationStatus.Rejected, detail, Report: change.Report);
+            }
+
+            var info = await InsertDraftAsync(connection, transaction, project, target, proposal.BaseVersion, nextVersion,
+                change.Document, change.Report.Summary.Objects, actor, token);
+            await DecideProposalAsync(connection, transaction, proposal, "approved", actor, nextVersion, null, token);
+            var approved = await AiProposalStore.GetAsync(connection, project, id, token, transaction)
+                ?? throw new InvalidOperationException("已审批的提案不存在。");
+            return new SceneProposalApprovalResult(SceneMutationStatus.Created, Info: info, Proposal: approved);
+        }, new SceneProposalApprovalResult(SceneMutationStatus.Conflict, Busy), cancellationToken);
+
+    private static async Task DecideProposalAsync(MySqlConnection connection, MySqlTransaction transaction,
+        AiProposalRecord proposal, string status, string actor, string? version, string? error, CancellationToken token)
+    {
+        if (!await AiProposalStore.DecideAsync(connection, transaction, proposal.ProjectCode, proposal.Id, status,
+                actor, version, error, token))
+            throw new InvalidOperationException("提案已变更，无法保存审批决定。");
+    }
+
+    private static AppliedSceneChange ApplyChange(string baselineJson, JsonObject changeSet, string project, string nextVersion)
+    {
+        var baseline = (JsonObject)JsonNode.Parse(baselineJson)!;
+        var outcome = ChangeSetApplier.Apply(baseline, changeSet, project);
+        if (outcome.Document is null)
+            return new AppliedSceneChange(null, 0, ValidationReport.Create("change-set", outcome.Issues, 0), null);
+        outcome.Document["version"] = nextVersion;
+        var validated = SceneDocumentValidator.Validate(outcome.Document, project);
+        if (validated.Report.Status == "fail")
+            return new AppliedSceneChange(null, 0, validated.Report, validated.Report);
+        return new AppliedSceneChange(outcome.Document, outcome.Applied,
+            ValidationReport.Create("change-set", outcome.Issues, validated.Report.Summary.Objects), validated.Report);
+    }
+
+    private sealed record AppliedSceneChange(JsonObject? Document, int Applied, ValidationReport Report,
+        ValidationReport? Validation);
+
+    internal static JsonObject ValidationJson(ValidationReport report)
+    {
+        var json = (JsonObject)JsonSerializer.SerializeToNode(report, ValidationJsonOptions)!;
+        json["checkedAt"] = report.CheckedAt.ToString("O");
+        return json;
+    }
+
+    private static readonly JsonSerializerOptions ValidationJsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>锁住场景版本范围，原子提交照片修正草稿与幂等记录；进程中断只会两者同时提交或同时回退。</summary>
+    public Task<AtomicSceneChangeResult> CommitPhotoChangeAsync(string project, string sceneId,
+        string baseVersion, JsonObject document, string key, string changeSetId, string requestHash,
+        JsonObject report, string actor, CancellationToken cancellationToken = default) =>
+        RunSceneMutationAsync(project, async (connection, transaction, projectExists, token) =>
+        {
+            if (!projectExists)
+                return new AtomicSceneChangeResult(false, null, null, "项目不存在。", "{}");
+
+            var existing = await FindChangesetAsync(connection, transaction, project, sceneId, key, token);
+            if (existing is not null)
+            {
+                var storedReport = existing.ReportJson ?? "{}";
+                var storedHash = (JsonNode.Parse(storedReport) as JsonObject)?["requestHash"]?.ToString();
+                return new AtomicSceneChangeResult(true, null, existing.ResultVersion,
+                    storedHash == requestHash ? null : "该幂等键已用于另一项操作。", storedReport);
+            }
+
+            var versions = await LockSceneVersionsAsync(connection, transaction, project, sceneId, token);
+            if (versions.FirstOrDefault() != baseVersion)
+                return new AtomicSceneChangeResult(false, null, null, "场景已有更新，请加载最新草稿并重新配准。", "{}");
+
+            var nextVersion = AllocateVersion(versions);
+            var target = (JsonObject)document.DeepClone();
+            target["version"] = nextVersion;
+            var validated = SceneDocumentValidator.Validate(target, project);
+            if (validated.Report.Status == "fail") throw new ArgumentException("修正后的场景未通过数据校验。");
+            var info = await InsertDraftAsync(connection, transaction, project, sceneId, baseVersion, nextVersion,
+                target, validated.Report.Summary.Objects, actor, token);
+            var finalReport = (JsonObject)report.DeepClone();
+            finalReport["requestHash"] = requestHash;
+            var reportJson = finalReport.ToJsonString();
+            await RecordChangesetAsync(connection, transaction, project, sceneId, key, changeSetId, baseVersion,
+                nextVersion, "applied", reportJson, actor, token);
+            return new AtomicSceneChangeResult(false, info, nextVersion, null, reportJson);
+        }, new AtomicSceneChangeResult(false, null, null, "场景正在被并发修改，请使用同一幂等键稍后重试。", "{}"),
+            cancellationToken);
+
+    private async Task<T> RunSceneMutationAsync<T>(string project,
+        Func<MySqlConnection, MySqlTransaction, bool, CancellationToken, Task<T>> mutation,
+        T contentionResult, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await CommitPhotoChangeOnceAsync(project, sceneId, baseVersion, document, key,
-                    changeSetId, requestHash, report, actor, cancellationToken);
+                await using var connection = await database.OpenAsync(cancellationToken);
+                await using var transaction = await connection.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable, cancellationToken);
+                // 同项目的场景变更先锁项目行，再锁提案或版本范围，避免并发写入分配同一个草稿号。
+                await using var anchor = new MySqlCommand(
+                    "SELECT code FROM projects WHERE code = @project FOR UPDATE", connection, transaction);
+                anchor.Parameters.AddWithValue("@project", project);
+                var projectExists = await anchor.ExecuteScalarAsync(cancellationToken) is not null;
+                var result = await mutation(connection, transaction, projectExists, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return result;
             }
             catch (MySqlException exception) when (exception.Number is 1213 or 1205)
             {
-                if (attempt == 2)
-                    return new AtomicSceneChangeResult(false, null, null,
-                        "场景正在被并发修改，请使用同一幂等键稍后重试。", "{}");
-                await Task.Delay(40 * (attempt + 1), cancellationToken);
+                if (attempt == 3) return contentionResult;
+                await Task.Delay(40 * attempt, cancellationToken);
             }
         }
-        throw new InvalidOperationException("未完成照片修正事务。");
     }
 
-    private async Task<AtomicSceneChangeResult> CommitPhotoChangeOnceAsync(string project, string sceneId,
-        string baseVersion, JsonObject document, string key, string changeSetId, string requestHash,
-        JsonObject report, string actor, CancellationToken cancellationToken)
+    private static async Task<List<string>> LockSceneVersionsAsync(MySqlConnection connection,
+        MySqlTransaction transaction, string project, string sceneId, CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-        // 稳定父行作为同项目写锁锚点，避免两个事务同时持有范围/间隙锁后争抢升级。
-        await using (var anchor = new MySqlCommand("SELECT code FROM projects WHERE code = @project FOR UPDATE", connection, transaction))
-        {
-            anchor.Parameters.AddWithValue("@project", project);
-            if (await anchor.ExecuteScalarAsync(cancellationToken) is null)
-                return new AtomicSceneChangeResult(false, null, null, "项目不存在。", "{}");
-        }
-        var versions = new HashSet<string>(StringComparer.Ordinal);
-        string? head = null;
-        // 完整范围读取使同一场景的新版本插入等待此事务，不用进程内字典/锁。
-        await using (var locked = new MySqlCommand("""
+        // 范围锁也覆盖仍走独立路径的场景导入，并兼容没有 projects 记录的历史场景。
+        await using var command = new MySqlCommand("""
             SELECT version FROM model_scenes
-            WHERE project_code = @project AND scene_id = @scene ORDER BY created_at DESC FOR UPDATE
-            """, connection, transaction))
-        {
-            locked.Parameters.AddWithValue("@project", project);
-            locked.Parameters.AddWithValue("@scene", sceneId);
-            await using var reader = await locked.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                var version = reader.GetString("version");
-                head ??= version;
-                versions.Add(version);
-            }
-        }
-        await using (var replay = new MySqlCommand("""
-            SELECT result_version, report_json FROM model_changesets
-            WHERE project_code = @project AND scene_id = @scene AND idempotency_key = @key FOR UPDATE
-            """, connection, transaction))
-        {
-            replay.Parameters.AddWithValue("@project", project);
-            replay.Parameters.AddWithValue("@scene", sceneId);
-            replay.Parameters.AddWithValue("@key", key);
-            await using var reader = await replay.ExecuteReaderAsync(cancellationToken);
-            if (await reader.ReadAsync(cancellationToken))
-            {
-                var storedReport = reader.IsDBNull(reader.GetOrdinal("report_json")) ? "{}" : reader.GetString("report_json");
-                var storedHash = (JsonNode.Parse(storedReport) as JsonObject)?["requestHash"]?.ToString();
-                return new AtomicSceneChangeResult(true, null,
-                    reader.IsDBNull(reader.GetOrdinal("result_version")) ? null : reader.GetString("result_version"),
-                    storedHash == requestHash ? null : "该幂等键已用于另一项操作。", storedReport);
-            }
-        }
-        if (head != baseVersion)
-            return new AtomicSceneChangeResult(false, null, null, "场景已有更新，请加载最新草稿并重新配准。", "{}");
-        var number = versions.Count + 1;
-        while (versions.Contains($"draft-{number}")) number++;
-        var nextVersion = $"draft-{number}";
-        var target = (JsonObject)document.DeepClone();
-        target["version"] = nextVersion;
-        var validated = SceneDocumentValidator.Validate(target, project);
-        if (validated.Report.Status == "fail") throw new ArgumentException("修正后的场景未通过数据校验。");
-        var json = target.ToJsonString();
+            WHERE project_code = @project AND scene_id = @scene ORDER BY created_at DESC, id DESC FOR UPDATE
+            """, connection, transaction);
+        command.Parameters.AddWithValue("@project", project);
+        command.Parameters.AddWithValue("@scene", sceneId);
+        var versions = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken)) versions.Add(reader.GetString("version"));
+        return versions;
+    }
+
+    private static string AllocateVersion(IReadOnlyCollection<string> versions)
+    {
+        var used = new HashSet<string>(versions, StringComparer.OrdinalIgnoreCase);
+        var number = used.Count + 1;
+        while (used.Contains($"draft-{number}")) number++;
+        return $"draft-{number}";
+    }
+
+    private static async Task<SceneVersionInfo> InsertDraftAsync(MySqlConnection connection, MySqlTransaction transaction,
+        string project, string sceneId, string baseVersion, string nextVersion, JsonObject document, int objectCount,
+        string actor, CancellationToken cancellationToken)
+    {
+        var json = document.ToJsonString();
         var hash = Hash(json);
         var id = Guid.NewGuid().ToString("D");
         var now = DateTimeOffset.UtcNow;
-        await using (var insert = new MySqlCommand("""
+        await using var insert = new MySqlCommand("""
             INSERT INTO model_scenes
             (id, project_code, scene_id, version, parent_version, status, doc_json, doc_hash,
              object_count, source_job_id, created_by, created_at, published_at)
             VALUES (@id,@project,@scene,@version,@base,'draft',@json,@hash,@objects,NULL,@actor,@now,NULL)
-            """, connection, transaction))
-        {
-            insert.Parameters.AddWithValue("@id", id);
-            insert.Parameters.AddWithValue("@project", project);
-            insert.Parameters.AddWithValue("@scene", sceneId);
-            insert.Parameters.AddWithValue("@version", nextVersion);
-            insert.Parameters.AddWithValue("@base", baseVersion);
-            insert.Parameters.AddWithValue("@json", json);
-            insert.Parameters.AddWithValue("@hash", hash);
-            insert.Parameters.AddWithValue("@objects", validated.Report.Summary.Objects);
-            insert.Parameters.AddWithValue("@actor", actor);
-            insert.Parameters.AddWithValue("@now", now.UtcDateTime);
-            await insert.ExecuteNonQueryAsync(cancellationToken);
-        }
-        var finalReport = (JsonObject)report.DeepClone();
-        finalReport["requestHash"] = requestHash;
-        var reportJson = finalReport.ToJsonString();
-        await using (var insert = new MySqlCommand("""
-            INSERT INTO model_changesets
-            (id, project_code, scene_id, idempotency_key, change_set_id, base_version, result_version,
-             status, report_json, created_by, created_at)
-            VALUES (@id,@project,@scene,@key,@changeset,@base,@result,'applied',@report,@actor,@now)
-            """, connection, transaction))
-        {
-            insert.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
-            insert.Parameters.AddWithValue("@project", project);
-            insert.Parameters.AddWithValue("@scene", sceneId);
-            insert.Parameters.AddWithValue("@key", key);
-            insert.Parameters.AddWithValue("@changeset", changeSetId);
-            insert.Parameters.AddWithValue("@base", baseVersion);
-            insert.Parameters.AddWithValue("@result", nextVersion);
-            insert.Parameters.AddWithValue("@report", reportJson);
-            insert.Parameters.AddWithValue("@actor", actor);
-            insert.Parameters.AddWithValue("@now", now.UtcDateTime);
-            await insert.ExecuteNonQueryAsync(cancellationToken);
-        }
-        await transaction.CommitAsync(cancellationToken);
-        return new AtomicSceneChangeResult(false,
-            new SceneVersionInfo(id, project, sceneId, nextVersion, baseVersion, "draft", hash,
-                validated.Report.Summary.Objects, null, actor, now, null), nextVersion, null, reportJson);
+            """, connection, transaction);
+        insert.Parameters.AddWithValue("@id", id);
+        insert.Parameters.AddWithValue("@project", project);
+        insert.Parameters.AddWithValue("@scene", sceneId);
+        insert.Parameters.AddWithValue("@version", nextVersion);
+        insert.Parameters.AddWithValue("@base", baseVersion);
+        insert.Parameters.AddWithValue("@json", json);
+        insert.Parameters.AddWithValue("@hash", hash);
+        insert.Parameters.AddWithValue("@objects", objectCount);
+        insert.Parameters.AddWithValue("@actor", actor);
+        insert.Parameters.AddWithValue("@now", now.UtcDateTime);
+        await insert.ExecuteNonQueryAsync(cancellationToken);
+        return new SceneVersionInfo(id, project, sceneId, nextVersion, baseVersion, "draft", hash, objectCount,
+            null, actor, now, null);
     }
 
     /// <summary>下一个自动版本号（draft-N）。调用方也可显式给版本号，冲突时按不可变规则拒绝。</summary>
@@ -399,10 +563,9 @@ public sealed class SceneVersionStore(PlatformDatabase database)
         return $"draft-{count + 1}";
     }
 
-    private async Task<SceneVersionInfo?> GetInfoAsync(string project, string sceneId, string version,
+    private static async Task<SceneVersionInfo?> GetInfoAsync(MySqlConnection connection, string project, string sceneId, string version,
         CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new MySqlCommand($"""
             SELECT {Columns} FROM model_scenes
             WHERE project_code = @project AND scene_id = @scene AND version = @version LIMIT 1

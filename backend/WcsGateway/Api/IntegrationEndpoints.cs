@@ -42,14 +42,11 @@ public static class IntegrationEndpoints
         manage.MapPut("/{id}", (string id, IntegrationRequest request, HttpContext context,
             ProjectIntegrationStores stores) =>
         {
-            var store = stores.For(Project(context));
-            var existing = store.Find(id);
-            if (existing is null) return Results.NotFound(new { detail = "集成连接不存在。" });
-            // 密码留空保留原值;显式传空字符串以外的值即更新。
-            var candidate = IntegrationRequestValidator.Validate(request, id,
-                string.IsNullOrEmpty(request.Password) ? existing.Password : null);
-            var saved = store.Update(id, _ => candidate)!;
-            return Results.Ok(IntegrationSummary.From(saved));
+            var saved = stores.For(Project(context)).Update(id,
+                existing => IntegrationRequestValidator.ValidateUpdate(request, existing));
+            return saved is null
+                ? Results.NotFound(new { detail = "集成连接不存在。" })
+                : Results.Ok(IntegrationSummary.From(saved));
         });
 
         manage.MapDelete("/{id}", (string id, HttpContext context, ProjectIntegrationStores stores) =>
@@ -88,8 +85,7 @@ public static class IntegrationEndpoints
         {
             var config = stores.For(Project(context)).Find(id);
             if (config is null) return Results.NotFound(new { detail = "集成连接不存在。" });
-            // 表单里的主机/端口/用户名/类型可先改再获取;密码留空时沿用已保存的密码。
-            var probe = IntegrationRequestValidator.ValidateCatalog(request, config.Password);
+            var probe = IntegrationRequestValidator.ValidateCatalog(request, config);
             return Results.Ok(await catalog.ListAsync(probe, cancellationToken));
         });
 
