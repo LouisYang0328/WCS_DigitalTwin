@@ -63,16 +63,18 @@ assert.match(services, /TimeSpan\.FromSeconds\(180\)/, 'HTTP 客户端超时不�
 
 // ---- 提案端点与 capabilities ----
 const endpoints = read('backend/WcsGateway/Api/ModelingEndpoints.cs');
+const aiWorkflow = read('backend/WcsGateway/Modeling/AiModelingService.cs');
 assert.match(endpoints, /MapPost\("\/ai\/vision-proposals"/, '照片 Vision 端点必须注册');
 assert.match(endpoints, /MapPost\("\/ai\/js-patches"/, 'JS 补丁生成端点必须注册');
 assert.match(endpoints, /MapPost\("\/\{id\}\/approve"/, 'JS 补丁审批端点必须注册');
 assert.match(endpoints, /ManageProjects\)\.RequireWorkbench/, '补丁审批必须 manage:projects + Workbench');
-assert.match(endpoints, /PhotoDataUrl\(path, ai\.MaxImageBytes\)/, '照片按配置上限读取');
-assert.ok(endpoints.includes('data:{mime};base64,'), '图片必须内联 base64，不用公网 URL');
-assert.match(endpoints, /JsPatchValidator\.Validate\(patch, current\)/,
+assert.match(aiWorkflow, /PhotoDataUrl\(path, ai\.MaxImageBytes\)/, '照片按配置上限读取');
+assert.ok(aiWorkflow.includes('data:{mime};base64,'), '图片必须内联 base64，不用公网 URL');
+assert.match(aiWorkflow, /JsPatchValidator\.Validate\(patch, current\)/,
   '审批时必须重新校验补丁，不能只信任生成时的结果');
-assert.match(endpoints, /AiProviderFactory aiFactory/, 'AI 端点必须按项目解析配置');
-assert.match(endpoints, /var ai = runtime\.Options/, 'Vision 端点使用按项目解析出的配置');
+assert.match(endpoints, /AiModelingService ai/, 'AI 端点委派到建模服务');
+assert.match(aiWorkflow, /AiProviderFactory aiFactory/, 'AI 建模服务必须按项目解析配置');
+assert.match(aiWorkflow, /var ai = runtime\.Options/, 'Vision 流程使用按项目解析出的配置');
 
 const capabilities = read('backend/WcsGateway/Api/ProjectEndpoints.cs');
 assert.match(capabilities, /AiProviderFactory aiFactory/, 'capabilities 必须按项目解析 AI 状态');
