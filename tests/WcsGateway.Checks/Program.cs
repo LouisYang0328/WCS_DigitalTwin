@@ -1003,6 +1003,7 @@ Console.WriteLine("PASS: connectivity test accepts unsaved draft keys without pe
 Console.WriteLine("PASS: conversation log is plain txt cut over daily, exposes only the latest entry and falls back when the custom folder is unwritable.");
 
 await CredentialBindingChecks.RunAsync();
+await PlcProjectConcurrencyChecks.RunAsync(root);
 
 // 数据库并发回归仅指向显式提供的本机全新测试库。
 if (Environment.GetEnvironmentVariable("WCS_TEST_P1_DB") is { Length: > 0 } p1Database)
