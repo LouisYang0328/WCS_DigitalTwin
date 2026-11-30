@@ -24,6 +24,9 @@ public static class ModelingServices
         services.AddSingleton(provider => new ModelAssetStore(
             provider.GetRequiredService<PlatformDatabase>(), options, projectsRoot));
         services.AddSingleton<ModelJobStore>();
+        services.AddSingleton<ModelJobService>();
+        services.AddSingleton<SceneWorkflowService>();
+        services.AddSingleton<AiModelingService>();
         services.AddSingleton<SceneVersionStore>();
         services.AddSingleton<IPlatformSeedStep, DefaultSceneSeedStep>();
         services.AddSingleton<BindingStore>();

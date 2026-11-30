@@ -2,6 +2,7 @@ using Microsoft.Extensions.FileProviders;
 using WcsGateway.Api;
 using WcsGateway.Configuration;
 using WcsGateway.Data;
+using WcsGateway.S7;
 using WcsGateway.S7.Protocols;
 using WcsGateway.S7.Simulation;
 
@@ -41,6 +42,11 @@ app.Use(async (context, next) =>
     catch (ArgumentException ex) when (!context.Response.HasStarted)
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new { detail = ex.Message });
+    }
+    catch (S7GatewayStoppingException ex) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         await context.Response.WriteAsJsonAsync(new { detail = ex.Message });
     }
     catch (IOException ex) when (!context.Response.HasStarted)

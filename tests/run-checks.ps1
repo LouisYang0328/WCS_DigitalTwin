@@ -7,6 +7,12 @@ $gatewayProcess = $null
 $previousGatewayUrl = $env:S7_GATEWAY_URL
 $previousAiEnabled = $env:Ai__Enabled
 $previousPlatformMode = $env:Platform__Mode
+$previousWorkerToken = $env:Modeling__WorkerToken
+$runModelingHttp = -not [string]::IsNullOrEmpty($env:WCS_TEST_MODELING_DB)
+if ($runModelingHttp -and ($env:WCS_TEST_MODELING_DB -notmatch '^wcs_modeling_[a-f0-9]{12}$' -or
+    $env:MySql__Database -ne $env:WCS_TEST_MODELING_DB -or $env:MySql__Host -ne '127.0.0.1')) {
+    throw 'Modeling HTTP checks require a fresh local MySQL database named wcs_modeling_<12 hex characters>.'
+}
 Push-Location $workspaceRoot
 try {
     & dotnet build backend/WcsGateway/WcsGateway.csproj -p:UseAppHost=false -o "$runDirectory/gateway"
@@ -50,6 +56,7 @@ try {
     # 对话日志冒烟不发起真实模型调用：强制全局离线（冒烟用的临时项目没有项目级配置）。
     $env:Ai__Enabled = 'false'
     $env:Platform__Mode = 'Workbench'
+    if ($runModelingHttp) { $env:Modeling__WorkerToken = [Guid]::NewGuid().ToString('N') }
     $assemblyFile = Join-Path $runDirectory 'gateway/WcsGateway.dll'
     $storeFile = Join-Path $runDirectory 'connections.json'
     $profileFile = Join-Path $workspaceRoot 'backend/WcsGateway/config/plc-profiles.json'
@@ -72,6 +79,10 @@ try {
         } catch { Start-Sleep -Milliseconds 100 }
     }
     if (!$ready) { throw "Gateway did not become ready; see $runDirectory" }
+    if ($runModelingHttp) {
+        & node tests/validate-modeling-workflows.cjs
+        if ($LASTEXITCODE -ne 0) { throw 'Modeling HTTP workflow checks failed.' }
+    }
     & node tests/validate-s7-api.cjs
     if ($LASTEXITCODE -ne 0) { throw 'S7 API checks failed.' }
     & node tests/validate-ai-log.cjs $env:S7_GATEWAY_URL
@@ -90,6 +101,7 @@ try {
     $env:S7_GATEWAY_URL = $previousGatewayUrl
     $env:Ai__Enabled = $previousAiEnabled
     $env:Platform__Mode = $previousPlatformMode
+    $env:Modeling__WorkerToken = $previousWorkerToken
     Pop-Location
 }
 

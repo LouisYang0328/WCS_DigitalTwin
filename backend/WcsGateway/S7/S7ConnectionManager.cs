@@ -12,15 +12,26 @@ namespace WcsGateway.S7;
 /// </summary>
 public sealed class S7ConnectionManager : IHostedService
 {
-    private readonly ConcurrentDictionary<string, Lazy<ConcurrentDictionary<string, S7ConnectionSession>>> _projects =
-        new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _mutations = new(1, 1);
+    private readonly ConcurrentDictionary<string, Lazy<ProjectState>> _projects = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _lifecycle = new();
     private readonly ProjectConnectionStores _stores;
     private readonly S7ProfileRegistry _profiles;
     private readonly IPlcClientFactory _clientFactory;
     private readonly S7PollingOptions _options;
     private readonly ILoggerFactory _loggerFactory;
-    private volatile bool _booted;
+    private volatile bool _running;
+    private bool _stopping;
+    private int _activeMutations;
+    private TaskCompletionSource? _mutationsDrained;
+    private Task? _shutdown;
+
+    private sealed class ProjectState(ConnectionConfigStore store)
+    {
+        public ConnectionConfigStore Store { get; } = store;
+        public ConcurrentDictionary<string, S7ConnectionSession> Sessions { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public SemaphoreSlim Mutations { get; } = new(1, 1);
+        public volatile bool Started;
+    }
 
     public S7ConnectionManager(ProjectConnectionStores stores, S7ProfileRegistry profiles,
         IPlcClientFactory clientFactory, S7PollingOptions options, ILoggerFactory loggerFactory)
@@ -33,139 +44,174 @@ public sealed class S7ConnectionManager : IHostedService
         foreach (var project in stores.KnownProjects()) EnsureProject(project);
     }
 
-    public IReadOnlyList<ConnectionSnapshot> List(string project) => EnsureProject(project).Values
+    public IReadOnlyList<ConnectionSnapshot> List(string project) => EnsureProject(project).Sessions.Values
         .Select(session => session.Snapshot(includeBlockData: false))
         .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
 
     public ConnectionSnapshot? Get(string project, string id, bool includeRawBytes = true) =>
-        EnsureProject(project).TryGetValue(id, out var session)
+        EnsureProject(project).Sessions.TryGetValue(id, out var session)
             ? session.Snapshot(includeRawBytes: includeRawBytes) : null;
 
-    public async Task<ConnectionSnapshot> CreateAsync(string project, ConnectionRequest request)
-    {
-        var sessions = EnsureProject(project);
-        await _mutations.WaitAsync();
-        try
+    public Task<ConnectionSnapshot> CreateAsync(string project, ConnectionRequest request) =>
+        MutateAsync(project, state =>
         {
             var config = ConnectionRequestValidator.Validate(request, _profiles);
-            EnsureEndpointAvailable(sessions, config);
+            EnsureEndpointAvailable(state.Sessions, config);
             var session = NewSession(config);
             // 持久化成功后才改变运行状态，避免文件写入失败后遗留未保存的连接。
-            _stores.For(project).Save(Configs(sessions).Append(config));
-            sessions[config.Id] = session;
-            session.Start();
-            return session.Snapshot();
-        }
-        finally { _mutations.Release(); }
-    }
+            state.Store.Save(Configs(state).Append(config));
+            state.Sessions[config.Id] = session;
+            EnableSession(session);
+            return Task.FromResult(session.Snapshot());
+        });
 
-    public async Task<ConnectionSnapshot?> UpdateAsync(string project, string id, ConnectionRequest request)
-    {
-        var sessions = EnsureProject(project);
-        await _mutations.WaitAsync();
-        try
+    public Task<ConnectionSnapshot?> UpdateAsync(string project, string id, ConnectionRequest request) =>
+        MutateAsync<ConnectionSnapshot?>(project, async state =>
         {
-            if (!sessions.TryGetValue(id, out var previous)) return null;
+            if (!state.Sessions.TryGetValue(id, out var previous)) return null;
             var deviceId = previous.Config.Id;
             var config = ConnectionRequestValidator.Validate(request, _profiles, deviceId) with { Enabled = previous.Config.Enabled };
-            EnsureEndpointAvailable(sessions, config, deviceId);
+            EnsureEndpointAvailable(state.Sessions, config, deviceId);
             var session = NewSession(config);
-            _stores.For(project).Save(Configs(sessions).Where(item => item.Id != deviceId).Append(config));
+            state.Store.Save(Configs(state).Where(item => item.Id != deviceId).Append(config));
             await previous.StopAsync();
-            sessions[deviceId] = session;
-            if (config.Enabled) session.Start();
+            state.Sessions[deviceId] = session;
+            if (config.Enabled) EnableSession(session);
             return session.Snapshot();
-        }
-        finally { _mutations.Release(); }
-    }
+        });
 
-    public async Task<ConnectionSnapshot?> ConnectAsync(string project, string id, bool includeRawBytes = true)
-    {
-        var sessions = EnsureProject(project);
-        await _mutations.WaitAsync();
-        try
+    public Task<ConnectionSnapshot?> ConnectAsync(string project, string id, bool includeRawBytes = true) =>
+        MutateAsync<ConnectionSnapshot?>(project, state =>
         {
-            if (!sessions.TryGetValue(id, out var session)) return null;
-            SaveEnabled(project, sessions, session.Config.Id, true);
-            session.Start();
-            return session.Snapshot(includeRawBytes: includeRawBytes);
-        }
-        finally { _mutations.Release(); }
-    }
+            if (!state.Sessions.TryGetValue(id, out var session)) return Task.FromResult<ConnectionSnapshot?>(null);
+            SaveEnabled(state, session.Config.Id, true);
+            EnableSession(session);
+            return Task.FromResult<ConnectionSnapshot?>(session.Snapshot(includeRawBytes: includeRawBytes));
+        });
 
-    public async Task<ConnectionSnapshot?> DisconnectAsync(string project, string id, bool includeRawBytes = true)
-    {
-        var sessions = EnsureProject(project);
-        await _mutations.WaitAsync();
-        try
+    public Task<ConnectionSnapshot?> DisconnectAsync(string project, string id, bool includeRawBytes = true) =>
+        MutateAsync<ConnectionSnapshot?>(project, async state =>
         {
-            if (!sessions.TryGetValue(id, out var session)) return null;
-            SaveEnabled(project, sessions, session.Config.Id, false);
+            if (!state.Sessions.TryGetValue(id, out var session)) return null;
+            SaveEnabled(state, session.Config.Id, false);
             await session.StopAsync();
             return session.Snapshot(includeRawBytes: includeRawBytes);
-        }
-        finally { _mutations.Release(); }
-    }
+        });
 
-    public async Task<bool> RemoveAsync(string project, string id)
-    {
-        var sessions = EnsureProject(project);
-        await _mutations.WaitAsync();
-        try
+    public Task<bool> RemoveAsync(string project, string id) =>
+        MutateAsync(project, async state =>
         {
-            if (!sessions.TryGetValue(id, out var session)) return false;
+            if (!state.Sessions.TryGetValue(id, out var session)) return false;
             var deviceId = session.Config.Id;
-            _stores.For(project).Save(Configs(sessions).Where(item => item.Id != deviceId));
+            state.Store.Save(Configs(state).Where(item => item.Id != deviceId));
             await session.StopAsync();
-            sessions.TryRemove(deviceId, out _);
+            state.Sessions.TryRemove(deviceId, out _);
             return true;
+        });
+
+    private async Task<T> MutateAsync<T>(string project, Func<ProjectState, Task<T>> mutation)
+    {
+        lock (_lifecycle)
+        {
+            if (_stopping) throw new S7GatewayStoppingException();
+            _activeMutations++;
         }
-        finally { _mutations.Release(); }
+        try
+        {
+            var state = EnsureProject(project);
+            await state.Mutations.WaitAsync();
+            try { return await mutation(state); }
+            finally { state.Mutations.Release(); }
+        }
+        finally
+        {
+            lock (_lifecycle)
+            {
+                _activeMutations--;
+                if (_activeMutations == 0) _mutationsDrained?.TrySetResult();
+            }
+        }
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _booted = true;
-        foreach (var sessions in _projects.Values)
-            foreach (var session in sessions.Value.Values.Where(item => item.Config.Enabled)) session.Start();
+        lock (_lifecycle)
+        {
+            if (_stopping) return Task.CompletedTask;
+            _running = true;
+            foreach (var project in _projects.Values)
+                if (project.IsValueCreated) StartProjectLocked(project.Value);
+        }
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public Task StopAsync(CancellationToken cancellationToken)
     {
-        await _mutations.WaitAsync(cancellationToken);
-        try
+        lock (_lifecycle)
         {
-            await Task.WhenAll(_projects.Values.SelectMany(project => project.Value.Values)
-                .Select(session => session.StopAsync()));
+            if (_shutdown is null)
+            {
+                _stopping = true;
+                _running = false;
+                var drain = _activeMutations == 0 ? Task.CompletedTask
+                    : (_mutationsDrained = new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                _shutdown = Task.Run(() => StopSessionsAsync(drain));
+            }
+            return _shutdown.WaitAsync(cancellationToken);
         }
-        finally { _mutations.Release(); }
+    }
+
+    private async Task StopSessionsAsync(Task drain)
+    {
+        await drain;
+        // 能启动的会话所属项目已经完成懒加载；停机后新的只读加载无需等待。
+        var sessions = _projects.Values.Where(project => project.IsValueCreated)
+            .SelectMany(project => project.Value.Sessions.Values);
+        await Task.WhenAll(sessions.Select(session => session.StopAsync()));
     }
 
     // 项目会话惰性装载:启动后新注册的项目在首次访问时加载;已越过启动阶段的项目
     // 立即启动其启用中的连接,保证"启动即连"的语义对懒加载项目同样成立。
-    private ConcurrentDictionary<string, S7ConnectionSession> EnsureProject(string project)
+    private ProjectState EnsureProject(string project)
     {
         var code = ProjectStore.NormalizeCode(project);
-        return _projects.GetOrAdd(code, key => new Lazy<ConcurrentDictionary<string, S7ConnectionSession>>(() =>
+        var state = _projects.GetOrAdd(code, key => new Lazy<ProjectState>(() =>
         {
-            var sessions = new ConcurrentDictionary<string, S7ConnectionSession>(StringComparer.OrdinalIgnoreCase);
-            foreach (var config in _stores.For(key).Load())
-            {
-                var session = NewSession(config);
-                sessions[config.Id] = session;
-                if (_booted && config.Enabled) session.Start();
-            }
-            return sessions;
+            var loaded = new ProjectState(_stores.For(key));
+            foreach (var config in loaded.Store.Load())
+                loaded.Sessions[config.Id] = NewSession(config);
+            return loaded;
         })).Value;
+        if (_running && !state.Started)
+        {
+            lock (_lifecycle) StartProjectLocked(state);
+        }
+        return state;
     }
 
-    private static IEnumerable<ConnectionConfig> Configs(ConcurrentDictionary<string, S7ConnectionSession> sessions) =>
-        sessions.Values.Select(session => session.Config);
+    private void StartProjectLocked(ProjectState state)
+    {
+        if (!_running || state.Started) return;
+        foreach (var session in state.Sessions.Values)
+            if (session.Config.Enabled) session.Start();
+        state.Started = true;
+    }
 
-    private void SaveEnabled(string project, ConcurrentDictionary<string, S7ConnectionSession> sessions,
-        string id, bool enabled) =>
-        _stores.For(project).Save(Configs(sessions).Select(config =>
+    private void EnableSession(S7ConnectionSession session)
+    {
+        lock (_lifecycle)
+        {
+            // 已接纳的写操作仍能保存启用状态，但停机期间不启动连接。
+            if (_stopping) session.Config.Enabled = true;
+            else session.Start();
+        }
+    }
+
+    private static IEnumerable<ConnectionConfig> Configs(ProjectState state) =>
+        state.Sessions.Values.Select(session => session.Config);
+
+    private static void SaveEnabled(ProjectState state, string id, bool enabled) =>
+        state.Store.Save(Configs(state).Select(config =>
             config.Id == id ? config with { Enabled = enabled } : config));
 
     private S7ConnectionSession NewSession(ConnectionConfig config) => new(config, _profiles,
@@ -179,3 +225,5 @@ public sealed class S7ConnectionManager : IHostedService
             throw new ArgumentException("该设备连接已存在（同协议 + 网络参数 + 站地址）；请编辑原设备并增加读取块，不要重复建立连接。");
     }
 }
+
+public sealed class S7GatewayStoppingException() : InvalidOperationException("PLC 网关正在停止，请稍后重试。");

@@ -102,35 +102,13 @@ public static partial class ModelingEndpoints
             .DisableAntiforgery();
 
         write.MapPost("/jobs", async (string code, ModelJobRequest request, HttpContext context,
-                ModelJobStore jobs, ModelAssetStore assets, ProjectStore projects,
-                ProjectPhotoConfigStore photoConfigs, SceneVersionStore scenes,
-                CancellationToken cancellationToken) =>
+                ModelJobService service, CancellationToken cancellationToken) =>
             {
                 var project = ProjectStore.NormalizeCode(code);
-                if (await projects.GetAsync(project, cancellationToken) is null)
-                    return Results.NotFound(new { detail = "项目不存在。" });
-                if (!string.IsNullOrWhiteSpace(request.AssetId) &&
-                    await assets.GetAsync(project, request.AssetId, cancellationToken) is null)
-                    return Results.BadRequest(new { detail = "资产不存在或不属于该项目。" });
-                try
-                {
-                    var kind = (request.Kind ?? "dxf.parse").Trim().ToLowerInvariant();
-                    var input = request.Input;
-                    if (kind.StartsWith("photo.", StringComparison.Ordinal))
-                    {
-                        if (kind != "photo.calibrate") return Results.BadRequest(new { detail = "不支持的照片作业类型。" });
-                        input = await PreparePhotoJobAsync(project, request.AssetId, input as JsonObject,
-                            assets, scenes, photoConfigs, false, cancellationToken);
-                    }
-                    var job = await jobs.CreateAsync(project, request.AssetId, kind,
-                        input?.ToJsonString(), Actor(context), cancellationToken);
-                    return Results.Created($"/api/projects/{project}/modeling/jobs/{job.Id}", ToJobResponse(job));
-                }
-                catch (ArgumentException exception)
-                {
-                    // 作业类型、输入长度、照片作业前置条件等输入错误回 400 而不是 500。
-                    return Results.BadRequest(new { detail = exception.Message });
-                }
+                var job = await service.SubmitAsync(project, request.AssetId, request.Kind, request.Input,
+                    Actor(context), cancellationToken);
+                return job is null ? Results.NotFound(new { detail = "项目不存在。" })
+                    : Results.Created($"/api/projects/{project}/modeling/jobs/{job.Id}", ToJobResponse(job));
             });
 
         write.MapPost("/jobs/{id}/cancel", async (string code, string id, ModelJobStore jobs,
@@ -196,133 +174,40 @@ public static partial class ModelingEndpoints
 
         // 从作业产出导入为不可变草稿：作业必须成功，且质量清单不能有阻断项。
         write.MapPost("/import", async (string code, SceneImportRequest request, HttpContext context,
-                ModelJobStore jobs, SceneVersionStore store, CancellationToken cancellationToken) =>
-            {
-                var project = ProjectStore.NormalizeCode(code);
-                JsonObject document;
-                string? sourceJobId = null;
-                var sceneId = request.SceneId;
-                if (!string.IsNullOrWhiteSpace(request.JobId))
-                {
-                    var job = await jobs.GetAsync(project, request.JobId, cancellationToken);
-                    if (job is null) return Results.NotFound(new { detail = "作业不存在。" });
-                    if (job.Status != ModelJobStatus.Succeeded)
-                        return Results.Conflict(new { detail = $"作业状态为 {job.Status}，只有成功的作业可以导入。" });
-                    var output = job.OutputJson is null ? null : JsonNode.Parse(job.OutputJson) as JsonObject;
-                    if (output?["quality"]?["blocking"]?.GetValue<bool>() == true)
-                        return Results.UnprocessableEntity(new
-                        {
-                            detail = "作业质量清单存在阻断项，需补录后重新解析。",
-                            quality = output["quality"]
-                        });
-                    if (output?["sceneDocument"] is not JsonObject scene)
-                        return Results.UnprocessableEntity(new { detail = "作业产出中没有场景文档。" });
-                    document = (JsonObject)scene.DeepClone();
-                    sourceJobId = job.Id;
-                    sceneId ??= scene["sceneId"]?.GetValue<string>();
-                }
-                else if (request.SceneDocument is JsonObject provided)
-                {
-                    document = (JsonObject)provided.DeepClone();
-                    sceneId ??= document["sceneId"]?.GetValue<string>();
-                }
-                else
-                {
-                    return Results.BadRequest(new { detail = "请提供 jobId 或 sceneDocument。" });
-                }
-
-                var validated = SceneDocumentValidator.Validate(document, project);
-                if (validated.Report.Status == "fail")
-                    return Results.UnprocessableEntity(new
-                    {
-                        detail = "场景文档未通过校验，未写入草稿。",
-                        validation = ValidationJson(validated.Report)
-                    });
-                var targetSceneId = string.IsNullOrWhiteSpace(sceneId) ? "default" : sceneId.Trim();
-                if (!SceneIdPattern().IsMatch(targetSceneId))
-                    return Results.BadRequest(new { detail = "sceneId 需为 1–64 位小写字母、数字或 . _ -。" });
-
-                var info = await store.ImportAsync(project, targetSceneId, document.ToJsonString(),
-                    request.Version, request.ParentVersion, sourceJobId, validated.Report.Summary.Objects,
-                    Actor(context), cancellationToken);
-                return Results.Created(
-                    $"/api/projects/{project}/modeling/scenes/{info.Version}?sceneId={targetSceneId}",
-                    new { info = ToSceneResponse(info), validation = ValidationJson(validated.Report) });
-            });
+                SceneWorkflowService workflow, CancellationToken cancellationToken) =>
+            ToSceneImportResponse(await workflow.ImportAsync(code,
+                new SceneImportCommand(request.JobId, request.SceneDocument, request.SceneId, request.Version,
+                    request.ParentVersion), Actor(context), cancellationToken)));
 
         // 从项目关联模板的等价 scene.json 导入一版初始草稿（无需另跑 DXF 解析即可绑定/提问/提案）。
         write.MapPost("/scenes/import-template", async (string code, string? sceneId, HttpContext context,
-                ProjectStore projects, TemplateStore templates, SceneVersionStore store,
-                CancellationToken cancellationToken) =>
-            {
-                var project = ProjectStore.NormalizeCode(code);
-                var record = await projects.GetAsync(project, cancellationToken);
-                if (record is null) return Results.NotFound(new { detail = "项目不存在。" });
-                var targetSceneId = string.IsNullOrWhiteSpace(sceneId) ? "default" : sceneId.Trim();
-                if (!SceneIdPattern().IsMatch(targetSceneId))
-                    return Results.BadRequest(new { detail = "sceneId 需为 1–64 位小写字母、数字或 . _ -。" });
-
-                var loaded = TemplateSceneLoader.TryLoad(templates, project, record.Template, targetSceneId);
-                if (loaded is null)
-                    return Results.NotFound(new { detail = "当前项目关联的模板未提供等价场景文档。" });
-
-                var validated = SceneDocumentValidator.Validate(loaded.Document, project);
-                if (validated.Report.Status == "fail")
-                    return Results.UnprocessableEntity(new
-                    {
-                        detail = "模板场景文档未通过校验。",
-                        validation = ValidationJson(validated.Report)
-                    });
-
-                var info = await store.ImportAsync(project, targetSceneId, loaded.Document.ToJsonString(),
-                    null, null, null, validated.Report.Summary.Objects, Actor(context), cancellationToken);
-                return Results.Created(
-                    $"/api/projects/{project}/modeling/scenes/{info.Version}?sceneId={targetSceneId}",
-                    new { info = ToSceneResponse(info), validation = ValidationJson(validated.Report) });
-            });
+                SceneWorkflowService workflow, CancellationToken cancellationToken) =>
+            ToSceneImportResponse(await workflow.ImportTemplateAsync(code, sceneId, Actor(context), cancellationToken)));
 
         // 发布门禁：冲突与跨层未绑定一律阻断；未绑定的静态对象需显式 allowUnbound 才能发布。
         write.MapPost("/scenes/{version}/publish", async (string code, string version, string? sceneId,
                 string? expectPublished, bool? allowUnbound, HttpContext context,
-                SceneVersionStore store, BindingStore bindings, CancellationToken cancellationToken) =>
+                SceneWorkflowService workflow, CancellationToken cancellationToken) =>
             {
-                var project = ProjectStore.NormalizeCode(code);
-                var target = string.IsNullOrWhiteSpace(sceneId) ? "default" : sceneId.Trim();
-                var found = await store.GetAsync(project, target, version, cancellationToken);
-                if (found is null) return Results.NotFound(new { detail = "场景版本不存在。" });
-
-                if (!string.IsNullOrWhiteSpace(expectPublished))
+                var outcome = await workflow.PublishAsync(code, version, sceneId, expectPublished, allowUnbound,
+                    Actor(context), cancellationToken);
+                return outcome.Status switch
                 {
-                    var current = await store.GetPublishedAsync(project, target, cancellationToken);
-                    var currentVersion = current?.Info.Version ?? "";
-                    if (!string.Equals(currentVersion, expectPublished, StringComparison.Ordinal))
-                        return Results.Conflict(new
-                        {
-                            detail = "当前发布版本与预期不一致，请刷新后重试。",
-                            expected = expectPublished,
-                            published = currentVersion
-                        });
-                }
-
-                var document = (JsonObject)JsonNode.Parse(found.Value.DocJson)!;
-                var summary = Summarize(document, await bindings.ListAsync(project, target, cancellationToken));
-                if (!summary.ReadyToPublish)
-                    return Results.Conflict(new
+                    ScenePublishStatus.Published => Results.Ok(new
                     {
-                        detail = "绑定未核对完成：存在冲突或跨层设备未绑定。",
-                        summary
-                    });
-                if (summary.Unbound > 0 && allowUnbound != true)
-                    return Results.Conflict(new
+                        info = ToSceneResponse(outcome.Info!), summary = outcome.Summary
+                    }),
+                    ScenePublishStatus.UnexpectedVersion => Results.Conflict(new
                     {
-                        detail = $"仍有 {summary.Unbound} 个对象未绑定；静态/占位对象需显式确认后发布。",
-                        summary
-                    });
-
-                var info = await store.PublishAsync(project, target, version, Actor(context), cancellationToken);
-                return info is null
-                    ? Results.NotFound(new { detail = "场景版本不存在。" })
-                    : Results.Ok(new { info = ToSceneResponse(info), summary });
+                        detail = outcome.Detail, expected = expectPublished, published = outcome.CurrentVersion
+                    }),
+                    ScenePublishStatus.UnreadyBindings => Results.Conflict(new
+                    {
+                        detail = outcome.Detail, summary = outcome.Summary
+                    }),
+                    ScenePublishStatus.MissingVersion => Results.NotFound(new { detail = outcome.Detail }),
+                    _ => throw new InvalidOperationException("未知的场景发布结果。")
+                };
             }).RequireAuthorization(PlatformPolicies.ModelPublish);
 
         // ---------- 设备绑定（P3-04） ----------
@@ -339,37 +224,20 @@ public static partial class ModelingEndpoints
         });
 
         bindingRead.MapGet("/summary", async (string code, string? sceneId, string? version,
-            SceneVersionStore store, BindingStore bindings, CancellationToken cancellationToken) =>
-        {
-            var project = ProjectStore.NormalizeCode(code);
-            var target = string.IsNullOrWhiteSpace(sceneId) ? "default" : sceneId.Trim();
-            var scene = await ResolveSceneAsync(store, project, target, version, cancellationToken);
-            if (scene is null) return Results.NotFound(new { detail = "尚无场景版本。" });
-            var summary = Summarize(scene.Value.Document,
-                await bindings.ListAsync(project, target, cancellationToken));
-            return Results.Ok(new { version = scene.Value.Version, summary });
-        });
+                SceneWorkflowService workflow, CancellationToken cancellationToken) =>
+            await workflow.SummarizeBindingsAsync(code, sceneId, version, cancellationToken) is { } outcome
+                ? Results.Ok(new { version = outcome.Version, summary = outcome.Summary })
+                : Results.NotFound(new { detail = "尚无场景版本。" }));
 
         var bindingWrite = endpoints.MapGroup("/api/projects/{code}/modeling/bindings")
             .RequireAuthorization(PlatformPolicies.ModelEdit).RequireWorkbench();
 
         bindingWrite.MapPut("/{objectId}", async (string code, string objectId, string? sceneId,
-                BindingRequest request, HttpContext context, BindingStore bindings,
-                SceneVersionStore store, CancellationToken cancellationToken) =>
-            {
-                var project = ProjectStore.NormalizeCode(code);
-                var target = string.IsNullOrWhiteSpace(sceneId) ? "default" : sceneId.Trim();
-                var scene = await ResolveSceneAsync(store, project, target, null, cancellationToken);
-                if (scene is not null && !scene.Value.Document["objects"]!.AsArray()
-                        .Any(node => node?["id"]?.GetValue<string>() == objectId))
-                    return Results.BadRequest(new { detail = "对象不在当前场景中，请先导入对应版本。" });
-                var binding = await bindings.UpsertAsync(project, target, objectId, request, Actor(context),
-                    cancellationToken);
-                var summary = scene is null
-                    ? null
-                    : Summarize(scene.Value.Document, await bindings.ListAsync(project, target, cancellationToken));
-                return Results.Ok(new { binding = ToBindingResponse(binding), summary });
-            });
+                BindingRequest request, HttpContext context, SceneWorkflowService workflow,
+                CancellationToken cancellationToken) =>
+            await workflow.SaveBindingAsync(code, objectId, sceneId, request, Actor(context), cancellationToken) is { } outcome
+                ? Results.Ok(new { binding = ToBindingResponse(outcome.Binding), summary = outcome.Summary })
+                : Results.BadRequest(new { detail = "对象不在当前场景中，请先导入对应版本。" }));
 
         bindingWrite.MapDelete("/{objectId}", async (string code, string objectId, string? sceneId,
                 BindingStore bindings, CancellationToken cancellationToken) =>
@@ -436,114 +304,22 @@ public static partial class ModelingEndpoints
 
         // 生成提案：只产出待审批的变更集，不改任何版本。
         write.MapPost("/ai/proposals", async (string code, AiProposalRequest request, HttpContext context,
-                SceneVersionStore store, AiProposalStore proposals, AiProviderFactory aiFactory,
-                CancellationToken cancellationToken) =>
-            {
-                var project = ProjectStore.NormalizeCode(code);
-                AiRuntime runtime;
-                try { runtime = await aiFactory.ResolveAsync(project, cancellationToken); }
-                catch (ArgumentException exception)
-                {
-                    return Results.BadRequest(new { detail = $"AI 配置无效：{exception.Message}" });
-                }
-                var provider = runtime.Provider;
-                var target = string.IsNullOrWhiteSpace(request.SceneId) ? "default" : request.SceneId.Trim();
-                var scene = await ResolveSceneAsync(store, project, target, request.BaseVersion, cancellationToken);
-                if (scene is null) return Results.NotFound(new { detail = "尚无场景版本，无法生成提案。" });
-                if (!await store.IsHeadAsync(project, target, scene.Value.Version, cancellationToken))
-                    return Results.Conflict(new { detail = "当前版本不是最新草稿，请刷新后再生成提案。" });
-                var draft = await provider.ProposeAsync(project, target, scene.Value.Version,
-                    scene.Value.Document, request.Hint, cancellationToken);
-                if ((draft.ChangeSet["changes"] as JsonArray)?.Count is not > 0)
-                    return Results.Conflict(new { detail = "没有可自动判定的修正。", rationale = draft.Rationale });
-                // 先按同一套规则试算：不合规的提案不进入审批队列。
-                var dryRun = ChangeSetApplier.Apply((JsonObject)scene.Value.Document.DeepClone(),
-                    draft.ChangeSet, project);
-                if (!dryRun.Ok)
-                    return Results.UnprocessableEntity(new
-                    {
-                        detail = "AI 提案未通过字段/范围校验，已丢弃。",
-                        issues = ValidationJson(ValidationReport.Create("change-set", dryRun.Issues, 0))
-                    });
-                var record = await proposals.CreateAsync(project, target, scene.Value.Version, draft,
-                    Actor(context), cancellationToken);
-                return Results.Created($"/api/projects/{project}/modeling/ai/proposals/{record.Id}",
-                    new { proposal = ToProposalResponse(record), applied = dryRun.Applied });
-            });
+            AiModelingService ai, CancellationToken cancellationToken) =>
+        {
+            var project = ProjectStore.NormalizeCode(code);
+            var result = await ai.GenerateSceneProposalAsync(project, request.SceneId, request.BaseVersion,
+                request.Hint, Actor(context), cancellationToken);
+            return ToAiProposalResult(project, result);
+        });
 
-        // 照片 Vision 提案（P5 扩展）：图片内联发送，输出仍是可审批的场景变更集。
-        // 不发文件路径、不用公网 URL；上游模型可以换，但校验与审批门禁不变。
         write.MapPost("/ai/vision-proposals", async (string code, AiVisionProposalRequest request,
-                HttpContext context, SceneVersionStore store, AiProposalStore proposals,
-                AiProviderFactory aiFactory, ModelAssetStore assets,
-                PhotoCalibrationStore calibrations, CancellationToken cancellationToken) =>
-            {
-                var project = ProjectStore.NormalizeCode(code);
-                AiRuntime runtime;
-                try { runtime = await aiFactory.ResolveAsync(project, cancellationToken); }
-                catch (ArgumentException exception)
-                {
-                    return Results.BadRequest(new { detail = $"AI 配置无效：{exception.Message}" });
-                }
-                var provider = runtime.Provider;
-                var ai = runtime.Options;
-                if (!provider.SupportsVision || !ai.SupportsVision)
-                    return Results.Conflict(new { detail = "当前模型不支持图片输入；请配置支持视觉的模型或改用文本提案。" });
-                if (string.IsNullOrWhiteSpace(request.PhotoAssetId))
-                    return Results.BadRequest(new { detail = "请选择一张现场照片。" });
-                var asset = await assets.GetAsync(project, request.PhotoAssetId, cancellationToken);
-                if (asset is null || asset.Kind != "photo")
-                    return Results.BadRequest(new { detail = "照片资产不存在或不属于该项目。" });
-                var path = assets.ResolvePath(asset);
-                if (path is null) return Results.NotFound(new { detail = "照片文件缺失，请重新上传。" });
-
-                var target = string.IsNullOrWhiteSpace(request.SceneId) ? "default" : request.SceneId.Trim();
-                var scene = await ResolveSceneAsync(store, project, target, request.BaseVersion, cancellationToken);
-                if (scene is null) return Results.NotFound(new { detail = "尚无场景版本，无法生成照片提案。" });
-                if (!await store.IsHeadAsync(project, target, scene.Value.Version, cancellationToken))
-                    return Results.Conflict(new { detail = "当前版本不是最新草稿，请刷新后再生成提案。" });
-
-                var evidence = new JsonObject
-                {
-                    ["photoAssetId"] = asset.Id,
-                    ["displayName"] = asset.DisplayName,
-                    ["calibrationId"] = request.CalibrationId
-                };
-                if (!string.IsNullOrWhiteSpace(request.CalibrationId))
-                {
-                    var calibration = await calibrations.GetAsync(project, request.CalibrationId, cancellationToken);
-                    if (calibration is null) return Results.BadRequest(new { detail = "标定记录不存在。" });
-                    // 结构化误差随请求发给模型，避免它只凭"看起来像"就改几何。
-                    evidence["calibrationStatus"] = calibration.Status;
-                    evidence["evidenceLevel"] = calibration.EvidenceLevel;
-                    evidence["medianPx"] = calibration.MedianPx;
-                    evidence["p95Px"] = calibration.P95Px;
-                    evidence["sampleCount"] = calibration.SampleCount;
-                }
-
-                try
-                {
-                    var photo = new AiPhotoInput(PhotoDataUrl(path, ai.MaxImageBytes), evidence);
-                    var draft = await provider.ProposePhotoAsync(project, target, scene.Value.Version,
-                        scene.Value.Document, request.Hint, photo, cancellationToken);
-                    var dryRun = ChangeSetApplier.Apply((JsonObject)scene.Value.Document.DeepClone(),
-                        draft.ChangeSet, project);
-                    if (!dryRun.Ok || (draft.ChangeSet["changes"] as JsonArray)?.Count is not > 0)
-                        return Results.UnprocessableEntity(new
-                        {
-                            detail = "AI 照片提案未通过字段/范围校验，或没有可确认的修正，已丢弃。",
-                            report = ValidationJson(ValidationReport.Create("ai-photo", dryRun.Issues, 0))
-                        });
-                    var record = await proposals.CreateAsync(project, target, scene.Value.Version, draft,
-                        Actor(context), cancellationToken);
-                    return Results.Created($"/api/projects/{project}/modeling/ai/proposals/{record.Id}",
-                        new { proposal = ToProposalResponse(record), applied = dryRun.Applied });
-                }
-                catch (ArgumentException exception)
-                {
-                    return Results.BadRequest(new { detail = exception.Message });
-                }
-            });
+            HttpContext context, AiModelingService ai, CancellationToken cancellationToken) =>
+        {
+            var project = ProjectStore.NormalizeCode(code);
+            var result = await ai.GeneratePhotoProposalAsync(project, request.SceneId, request.BaseVersion,
+                request.PhotoAssetId, request.CalibrationId, request.Hint, Actor(context), cancellationToken);
+            return ToAiProposalResult(project, result, photoReport: true);
+        });
 
         // 批准：走与人工变更集完全相同的"应用→校验→新版本"路径。
         write.MapPost("/ai/proposals/{id}/approve", async (string code, string id, string? sceneId,
@@ -575,91 +351,36 @@ public static partial class ModelingEndpoints
 
         // ---------- 前端 JS 补丁：生成 → 人工审批 → 项目级覆盖 ----------
         write.MapPost("/ai/js-patches", async (string code, AiJsPatchRequest request, HttpContext context,
-                SceneVersionStore store, AiProposalStore proposals, AiProviderFactory aiFactory,
-                ProjectStore projects, TemplateStore templates, CancellationToken cancellationToken) =>
-            {
-                var project = ProjectStore.NormalizeCode(code);
-                AiRuntime runtime;
-                try { runtime = await aiFactory.ResolveAsync(project, cancellationToken); }
-                catch (ArgumentException exception)
-                {
-                    return Results.BadRequest(new { detail = $"AI 配置无效：{exception.Message}" });
-                }
-                var provider = runtime.Provider;
-                if (!provider.SupportsJsPatch)
-                    return Results.Conflict(new { detail = "离线启发式不能生成 JS 补丁，请先配置模型服务。" });
-                var record = await projects.GetAsync(project, cancellationToken);
-                if (record is null) return Results.NotFound(new { detail = "项目不存在。" });
-                var target = string.IsNullOrWhiteSpace(request.SceneId) ? "default" : request.SceneId.Trim();
-                var file = string.IsNullOrWhiteSpace(request.TargetFile) ? "layout.js" : request.TargetFile.Trim();
-                if (!JsPatchValidator.AllowedFiles.Contains(file, StringComparer.OrdinalIgnoreCase))
-                    return Results.BadRequest(new { detail = "目标文件只能是 layout.js / mapping.js。" });
-                var path = templates.ResolveSceneAssetPath(project, record.Template, file);
-                if (path is null) return Results.NotFound(new { detail = "找不到场景脚本基线文件。" });
-                var current = await File.ReadAllTextAsync(path, cancellationToken);
-                var scene = await ResolveSceneAsync(store, project, target, request.BaseVersion, cancellationToken);
-                var document = scene?.Document ?? new JsonObject { ["objects"] = new JsonArray() };
-                try
-                {
-                    var draft = await provider.ProposeJsPatchAsync(project, target, file, current, document,
-                        request.Hint, cancellationToken);
-                    // dry-run：只校验补丁，不落盘。审批端点会再校验一次，防止期间文件被改动。
-                    JsPatchValidator.Validate(draft.ChangeSet, current);
-                    var created = await proposals.CreateAsync(project, target, scene?.Version ?? "js-patch",
-                        draft, Actor(context), cancellationToken);
-                    return Results.Created($"/api/projects/{project}/modeling/ai/proposals/{created.Id}",
-                        new { proposal = ToProposalResponse(created) });
-                }
-                catch (ArgumentException exception)
-                {
-                    return Results.BadRequest(new { detail = exception.Message });
-                }
-            });
+            AiModelingService ai, CancellationToken cancellationToken) =>
+        {
+            var project = ProjectStore.NormalizeCode(code);
+            var result = await ai.GenerateJsPatchAsync(project, request.SceneId, request.BaseVersion,
+                request.TargetFile, request.Hint, Actor(context), cancellationToken);
+            return ToAiProposalResult(project, result);
+        });
 
-        // 落盘比生成更严：manage:projects + Workbench，且必须重新校验基线哈希。
         var patchApproval = endpoints.MapGroup("/api/projects/{code}/modeling/ai/js-patches")
             .RequireAuthorization(PlatformPolicies.ManageProjects).RequireWorkbench();
 
         patchApproval.MapPost("/{id}/approve", async (string code, string id, HttpContext context,
-                AiProposalStore proposals, ProjectStore projects, TemplateStore templates,
-                JsPatchStore patchStore, CancellationToken cancellationToken) =>
+            AiModelingService ai, CancellationToken cancellationToken) =>
+        {
+            var result = await ai.ApproveJsPatchAsync(ProjectStore.NormalizeCode(code), id, Actor(context),
+                cancellationToken);
+            if (result.Status != AiModelingStatus.Success)
+                return ToAiFailure(result.Status, result.Detail);
+
+            var patch = result.Patch!;
+            return Results.Ok(new
             {
-                var project = ProjectStore.NormalizeCode(code);
-                var proposal = await proposals.GetAsync(project, id, cancellationToken);
-                if (proposal is null) return Results.NotFound(new { detail = "提案不存在。" });
-                if (proposal.Status != "pending")
-                    return Results.Conflict(new { detail = $"提案已是 {proposal.Status} 状态。" });
-                var patch = JsonNode.Parse(proposal.ChangeSetJson) as JsonObject;
-                if (patch?["proposalType"]?.GetValue<string>() != "js-patch")
-                    return Results.BadRequest(new { detail = "该提案不是 JS 补丁。" });
-                var file = patch["targetFile"]?.GetValue<string>() ?? "";
-                var record = await projects.GetAsync(project, cancellationToken);
-                if (record is null) return Results.NotFound(new { detail = "项目不存在。" });
-                var path = templates.ResolveSceneAssetPath(project, record.Template, file);
-                if (path is null) return Results.NotFound(new { detail = "找不到场景脚本基线文件。" });
-                var current = await File.ReadAllTextAsync(path, cancellationToken);
-                try
-                {
-                    var validated = JsPatchValidator.Validate(patch, current);
-                    var applied = await patchStore.ApplyAsync(project, file, current, validated.Content,
-                        cancellationToken);
-                    await proposals.DecideAsync(project, id, "approved", Actor(context), $"js:{file}", null,
-                        cancellationToken);
-                    return Results.Ok(new
-                    {
-                        applied = true,
-                        targetFile = file,
-                        url = applied.Url,
-                        sha256 = applied.Sha256,
-                        backup = applied.BackupPath is null ? null : Path.GetFileName(applied.BackupPath),
-                        detail = "已写入项目级覆盖；场景资源解析结果变化后页面会整页重载。"
-                    });
-                }
-                catch (ArgumentException exception)
-                {
-                    return Results.Conflict(new { detail = exception.Message });
-                }
+                applied = true,
+                targetFile = result.TargetFile,
+                url = patch.Url,
+                sha256 = patch.Sha256,
+                backup = patch.BackupPath is null ? null : Path.GetFileName(patch.BackupPath),
+                detail = result.Detail
             });
+        });
 
         // ---------- Worker(服务身份,令牌鉴权) ----------
         var worker = endpoints.MapGroup("/api/modeling/worker");
@@ -673,13 +394,12 @@ public static partial class ModelingEndpoints
         });
 
         worker.MapPost("/claim", async (ModelJobClaimRequest request, HttpContext context,
-            ModelingOptions options, ModelJobStore jobs, ModelAssetStore assets,
-            CancellationToken cancellationToken) =>
+            ModelingOptions options, ModelJobService service, CancellationToken cancellationToken) =>
         {
             if (!WorkerAllowed(context, options)) return Results.NotFound();
-            var job = await jobs.ClaimAsync(request.Worker ?? "worker", cancellationToken);
-            if (job is null) return Results.NoContent();
-            var asset = job.AssetId is null ? null : await assets.GetAsync(job.ProjectCode, job.AssetId, cancellationToken);
+            if (await service.ClaimAsync(request.Worker, cancellationToken) is not { } claimed)
+                return Results.NoContent();
+            var (job, asset) = claimed;
             return Results.Ok(new
             {
                 job.Id, job.ProjectCode, job.Kind, job.Status, job.Attempt, job.CancelRequested,
@@ -705,45 +425,18 @@ public static partial class ModelingEndpoints
         // 结果回传:作业产出若有场景文档,先用同一份校验器验;不合格一律记 failed 并回报告,
         // 不允许"部分成功"混进草稿。
         worker.MapPost("/jobs/{id}/result", async (string id, ModelJobResultRequest request, HttpContext context,
-            ModelingOptions options, ModelJobStore jobs, CancellationToken cancellationToken) =>
+            ModelingOptions options, ModelJobService service, CancellationToken cancellationToken) =>
         {
             if (!WorkerAllowed(context, options)) return Results.NotFound();
-            var job = await jobs.GetByIdAsync(id, cancellationToken);
-            if (job is null) return Results.NotFound(new { detail = "作业不存在。" });
-
-            var status = string.IsNullOrWhiteSpace(request.Status) ? ModelJobStatus.Succeeded : request.Status!;
-            JsonNode? output = request.Output;
-            JsonNode? error = request.Error;
-            JsonObject? validation = null;
-
-            if (status == ModelJobStatus.Succeeded && output?["sceneDocument"] is JsonNode scene)
-            {
-                var validated = SceneDocumentValidator.Validate(scene, job.ProjectCode);
-                validation = ValidationJson(validated.Report);
-                if (validated.Report.Status == "fail")
-                {
-                    status = ModelJobStatus.Failed;
-                    error = new JsonObject
-                    {
-                        ["code"] = "SCENE_VALIDATION_FAILED",
-                        ["detail"] = "场景文档未通过校验,未写入草稿。",
-                        ["validation"] = validation
-                    };
-                    output = null;
-                }
-            }
-
-            var completion = await jobs.CompleteAsync(id, request.Worker ?? "worker", status,
-                request.Progress ?? (status == ModelJobStatus.Succeeded ? 100 : 0), request.Stage,
-                output?.ToJsonString(), error?.ToJsonString(), cancellationToken);
+            var result = await service.CompleteAsync(id, request.Worker, request.Status, request.Progress,
+                request.Stage, request.Output, request.Error, cancellationToken);
+            if (result is null) return Results.NotFound(new { detail = "作业不存在。" });
+            var (job, completion, validation) = result;
             if (!completion.Accepted)
-                return Results.Conflict(new { detail = completion.Reason, job = ToJobResponse(
-                    (await jobs.GetByIdAsync(id, cancellationToken))!) });
-
-            var updated = await jobs.GetByIdAsync(id, cancellationToken);
+                return Results.Conflict(new { detail = completion.Reason, job = ToJobResponse(job) });
             return Results.Ok(new
             {
-                job = ToJobResponse(updated!),
+                job = ToJobResponse(job),
                 completion.Discarded,
                 completion.Reason,
                 validation
@@ -772,50 +465,32 @@ public static partial class ModelingEndpoints
     }
 
 
-    private static async Task<(string Version, JsonObject Document)?> ResolveSceneAsync(SceneVersionStore store,
-        string project, string sceneId, string? version, CancellationToken cancellationToken)
+    private static IResult ToSceneImportResponse(SceneImportOutcome outcome)
     {
-        if (!string.IsNullOrWhiteSpace(version))
+        if (outcome.Status == SceneImportStatus.Imported)
         {
-            var exact = await store.GetAsync(project, sceneId, version.Trim(), cancellationToken);
-            return exact is null
-                ? null
-                : (exact.Value.Info.Version, (JsonObject)JsonNode.Parse(exact.Value.DocJson)!);
+            var info = outcome.Info!;
+            return Results.Created($"/api/projects/{info.ProjectCode}/modeling/scenes/{info.Version}?sceneId={info.SceneId}",
+                new { info = ToSceneResponse(info), validation = ValidationJson(outcome.Validation!) });
         }
-        var published = await store.GetPublishedAsync(project, sceneId, cancellationToken);
-        if (published is not null)
-            return (published.Value.Info.Version, (JsonObject)JsonNode.Parse(published.Value.DocJson)!);
-        var versions = await store.ListAsync(project, sceneId, cancellationToken);
-        if (versions.Count == 0) return null;
-        var latest = await store.GetAsync(project, sceneId, versions[0].Version, cancellationToken);
-        return latest is null ? null : (latest.Value.Info.Version, (JsonObject)JsonNode.Parse(latest.Value.DocJson)!);
-    }
-
-    /// <summary>绑定审查：未绑定、冲突、跨层设备是否各有一个网关设备。</summary>
-    private static BindingSummary Summarize(JsonObject document, IReadOnlyList<ObjectBinding> bindings)
-    {
-        var byObject = bindings.ToDictionary(item => item.ObjectId, StringComparer.OrdinalIgnoreCase);
-        var objects = document["objects"]?.AsArray() ?? [];
-        var unbound = new List<string>();
-        var crossFloor = new List<string>();
-        var crossFloorUnbound = new List<string>();
-        var bound = 0;
-        foreach (var node in objects)
+        return outcome.Status switch
         {
-            if (node is not JsonObject item) continue;
-            var id = item["id"]?.GetValue<string>() ?? "";
-            var boundItem = byObject.TryGetValue(id, out var binding);
-            if (boundItem) bound += 1; else if (id.Length > 0) unbound.Add(id);
-            if (item["floor"]?.GetValue<string>() == "*")
+            SceneImportStatus.MissingJob or SceneImportStatus.MissingProject or SceneImportStatus.MissingTemplateDocument
+                => Results.NotFound(new { detail = outcome.Detail }),
+            SceneImportStatus.UnfinishedJob => Results.Conflict(new { detail = outcome.Detail }),
+            SceneImportStatus.BlockingQuality => Results.UnprocessableEntity(new
             {
-                crossFloor.Add(id);
-                if (!boundItem) crossFloorUnbound.Add(id);
-            }
-        }
-        var conflicts = bindings.Count(item => item.Status == "conflict");
-        var confirmed = bindings.Count(item => item.Status == "confirmed");
-        return new BindingSummary(objects.Count, bound, unbound.Count, confirmed, conflicts,
-            unbound, crossFloor, crossFloorUnbound);
+                detail = outcome.Detail, quality = outcome.Quality
+            }),
+            SceneImportStatus.MissingJobDocument => Results.UnprocessableEntity(new { detail = outcome.Detail }),
+            SceneImportStatus.InvalidDocument => Results.UnprocessableEntity(new
+            {
+                detail = outcome.Detail, validation = ValidationJson(outcome.Validation!)
+            }),
+            SceneImportStatus.MissingSource or SceneImportStatus.InvalidSceneId
+                => Results.BadRequest(new { detail = outcome.Detail }),
+            _ => throw new InvalidOperationException("未知的场景导入结果。")
+        };
     }
 
     private static object ToBindingResponse(ObjectBinding binding) => new
@@ -855,32 +530,42 @@ public static partial class ModelingEndpoints
         };
     }
 
-    /// <summary>按文件内容判定图片格式并生成内联 data URL，不依赖扩展名、不暴露内网路径。</summary>
-    private static string PhotoDataUrl(string path, int maxBytes)
+    private static IResult ToAiProposalResult(string project, AiProposalGeneration result, bool photoReport = false)
     {
-        var info = new FileInfo(path);
-        if (!info.Exists || info.Length == 0) throw new ArgumentException("照片文件为空或不存在。");
-        if (info.Length > maxBytes) throw new ArgumentException($"照片超过 {maxBytes / 1024 / 1024} MB 上限。");
-        var bytes = File.ReadAllBytes(path);
-        string mime;
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) mime = "image/jpeg";
-        else if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
-            mime = "image/png";
-        else if (bytes.Length >= 6 && Encoding.ASCII.GetString(bytes, 0, 6) is "GIF87a" or "GIF89a") mime = "image/gif";
-        else if (bytes.Length >= 12 && Encoding.ASCII.GetString(bytes, 0, 4) == "RIFF" &&
-                 Encoding.ASCII.GetString(bytes, 8, 4) == "WEBP") mime = "image/webp";
-        else throw new ArgumentException("照片格式只支持 JPEG / PNG / GIF / WebP（按文件内容判定）。");
-        return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+        if (result.Status == AiModelingStatus.Success)
+        {
+            var record = result.Proposal!;
+            var location = $"/api/projects/{project}/modeling/ai/proposals/{record.Id}";
+            var proposal = ToProposalResponse(record);
+            return result.Applied is int applied
+                ? Results.Created(location, new { proposal, applied })
+                : Results.Created(location, new { proposal });
+        }
+        if (result.Status == AiModelingStatus.Rejected)
+        {
+            var report = ValidationJson(result.Report!);
+            return photoReport
+                ? Results.UnprocessableEntity(new { detail = result.Detail, report })
+                : Results.UnprocessableEntity(new { detail = result.Detail, issues = report });
+        }
+        if (result.Status == AiModelingStatus.Conflict && result.Rationale is not null)
+            return Results.Conflict(new { detail = result.Detail, rationale = result.Rationale });
+        return ToAiFailure(result.Status, result.Detail);
     }
+
+    private static IResult ToAiFailure(AiModelingStatus status, string? detail) => status switch
+    {
+        AiModelingStatus.Invalid => Results.BadRequest(new { detail }),
+        AiModelingStatus.Missing => Results.NotFound(new { detail }),
+        AiModelingStatus.Conflict => Results.Conflict(new { detail }),
+        _ => throw new InvalidOperationException("AI 建模返回了未知状态。")
+    };
 
     private static object ToSceneResponse(SceneVersionInfo info) => new
     {
         info.SceneId, info.Version, info.Status, info.ParentVersion, info.ObjectCount, info.DocHash,
         info.SourceJobId, info.CreatedBy, info.CreatedAt, info.PublishedAt
     };
-
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9][a-z0-9._-]{0,63}$")]
-    private static partial System.Text.RegularExpressions.Regex SceneIdPattern();
 
     private static object ToAssetResponse(ModelAsset asset) => new
     {
