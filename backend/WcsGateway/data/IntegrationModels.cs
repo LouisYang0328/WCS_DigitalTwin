@@ -93,7 +93,7 @@ public sealed record IntegrationSummary
     };
 }
 
-/// <summary>新增/修改请求。更新时密码留空表示保持原密码。</summary>
+/// <summary>新增/修改请求。连接目标不变时，密码留空表示保持原密码。</summary>
 public sealed class IntegrationRequest
 {
     public string? Name { get; set; }
@@ -112,10 +112,10 @@ public sealed record IntegrationTestResult(bool Success, string Message, long El
 public static partial class IntegrationRequestValidator
 {
     /// <summary>
-    /// 校验并归一化请求为持久化配置。keepPassword 用于更新时保留原密码。
+    /// 校验并归一化请求为持久化配置。
     /// 抛出 <see cref="ArgumentException"/> 由全局中间件转 400。
     /// </summary>
-    public static IntegrationConfig Validate(IntegrationRequest request, string id, string? keepPassword = null)
+    public static IntegrationConfig Validate(IntegrationRequest request, string id)
     {
         var type = IntegrationTypes.Normalize(request.Type);
         if (!IntegrationTypes.IsSupported(type))
@@ -150,9 +150,7 @@ public static partial class IntegrationRequestValidator
         if (username.Length > 128)
             throw new ArgumentException("用户名不超过 128 个字符。");
 
-        // 密码:显式传入则更新;留空且存在原密码则保留(Redis/无认证场景允许为空)。
         var password = request.Password ?? "";
-        if (password.Length == 0 && keepPassword is not null) password = keepPassword;
         if (password.Length > 256)
             throw new ArgumentException("密码不超过 256 个字符。");
 
@@ -175,11 +173,14 @@ public static partial class IntegrationRequestValidator
         };
     }
 
+    public static IntegrationConfig ValidateUpdate(IntegrationRequest request, IntegrationConfig existing) =>
+        PreservePasswordForSameTarget(Validate(request, existing.Id), existing);
+
     /// <summary>
     /// 数据库清单探测的专用校验:此时表单可能尚未填写名称/数据库名,也不写入任何配置,
-    /// 只校验"能否连到实例"所需的最小字段;密码可由已保存配置补齐(留空保持原密码)。
+    /// 只校验"能否连到实例"所需的最小字段；只有连接目标未变时才补齐已保存的密码。
     /// </summary>
-    public static IntegrationConfig ValidateCatalog(IntegrationRequest request, string? keepPassword = null)
+    public static IntegrationConfig ValidateCatalog(IntegrationRequest request, IntegrationConfig? existing = null)
     {
         var type = IntegrationTypes.Normalize(request.Type);
         if (!IntegrationTypes.SupportsCatalog(type))
@@ -200,7 +201,6 @@ public static partial class IntegrationRequestValidator
             throw new ArgumentException("用户名不超过 128 个字符。");
 
         var password = request.Password ?? "";
-        if (password.Length == 0 && keepPassword is not null) password = keepPassword;
         if (password.Length > 256)
             throw new ArgumentException("密码不超过 256 个字符。");
 
@@ -209,7 +209,7 @@ public static partial class IntegrationRequestValidator
         if (type == IntegrationTypes.Oracle && database.Length == 0)
             throw new ArgumentException("Oracle 需先填写一个可连接的服务名 / SID,再获取该实例的服务列表。");
 
-        return new IntegrationConfig
+        var candidate = new IntegrationConfig
         {
             Id = "catalog",
             Type = type,
@@ -219,6 +219,26 @@ public static partial class IntegrationRequestValidator
             Username = username,
             Password = password
         };
+        return existing is null ? candidate : PreservePasswordForSameTarget(candidate, existing);
+    }
+
+    private static IntegrationConfig PreservePasswordForSameTarget(IntegrationConfig candidate, IntegrationConfig existing)
+    {
+        if (!string.IsNullOrEmpty(candidate.Password) || string.IsNullOrEmpty(existing.Password))
+            return candidate;
+
+        // Oracle 的服务名也参与连接描述符，可能定位到不同的服务。
+        if (candidate.Type != IntegrationTypes.Normalize(existing.Type) ||
+            !string.Equals(candidate.Host, existing.Host, StringComparison.OrdinalIgnoreCase) ||
+            candidate.Port != existing.Port ||
+            !string.Equals(candidate.Username, existing.Username, StringComparison.Ordinal) ||
+            (candidate.Type == IntegrationTypes.Oracle && candidate.Database != existing.Database))
+        {
+            throw new ArgumentException("连接目标或用户名已变更，请重新填写密码。");
+        }
+        if (existing.Password.Length > 256)
+            throw new ArgumentException("密码不超过 256 个字符。");
+        return candidate with { Password = existing.Password };
     }
 
     [GeneratedRegex("^[A-Za-z0-9_.-]+$")]

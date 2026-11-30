@@ -469,14 +469,21 @@ public sealed class AiProposalStore(PlatformDatabase database)
         command.Parameters.AddWithValue("@actor", actor);
         command.Parameters.AddWithValue("@now", DateTime.UtcNow);
         await command.ExecuteNonQueryAsync(cancellationToken);
-        return (await GetAsync(project, id, cancellationToken))!;
+        return (await GetAsync(connection, project, id, cancellationToken))!;
     }
 
     public async Task<AiProposalRecord?> GetAsync(string project, string id, CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            $"SELECT {Columns} FROM ai_proposals WHERE project_code = @project AND id = @id LIMIT 1", connection);
+        return await GetAsync(connection, project, id, cancellationToken);
+    }
+
+    internal static async Task<AiProposalRecord?> GetAsync(MySqlConnection connection, string project, string id,
+        CancellationToken cancellationToken, MySqlTransaction? transaction = null)
+    {
+        var sql = $"SELECT {Columns} FROM ai_proposals WHERE project_code = @project AND id = @id LIMIT 1";
+        if (transaction is not null) sql += " FOR UPDATE";
+        await using var command = new MySqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("@project", project);
         command.Parameters.AddWithValue("@id", id);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -504,15 +511,22 @@ public sealed class AiProposalStore(PlatformDatabase database)
     public async Task<bool> DecideAsync(string project, string id, string status, string actor,
         string? resultVersion, string? errorJson, CancellationToken cancellationToken = default)
     {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        return await DecideAsync(connection, null, project, id, status, actor, resultVersion, errorJson, cancellationToken);
+    }
+
+    internal static async Task<bool> DecideAsync(MySqlConnection connection, MySqlTransaction? transaction,
+        string project, string id, string status, string actor, string? resultVersion, string? errorJson,
+        CancellationToken cancellationToken)
+    {
         if (status is not ("approved" or "rejected"))
             throw new ArgumentException("提案决定只能是 approved / rejected。");
-        await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new MySqlCommand("""
             UPDATE ai_proposals
             SET status = @status, decided_by = @actor, decided_at = @now,
                 result_version = @result, error_json = @error
             WHERE project_code = @project AND id = @id AND status = 'pending'
-            """, connection);
+            """, connection, transaction);
         command.Parameters.AddWithValue("@status", status);
         command.Parameters.AddWithValue("@actor", actor);
         command.Parameters.AddWithValue("@now", DateTime.UtcNow);

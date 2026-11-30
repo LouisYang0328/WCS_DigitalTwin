@@ -16,21 +16,22 @@ public static class S7Endpoints
         diagnostics.MapGet("/profiles/{id}", (string id, S7ProfileRegistry profiles) =>
             profiles.Get(id) is { } profile ? Results.Ok(profile) : Missing("点位模板不存在。"));
 
-        diagnostics.MapGet("/devices", (HttpContext context, S7ConnectionManager manager, PlatformOptions platform) =>
+        diagnostics.MapGet("/devices", (HttpContext context, S7ConnectionManager manager) =>
         {
             var project = ProjectStore.NormalizeCode(context.Request.Query["project"]);
-            return Results.Ok(manager.List(project).Select(device => ShapeForMode(device, platform)));
+            return Results.Ok(manager.List(project));
         });
         diagnostics.MapGet("/devices/{id}", (string id, HttpContext context, S7ConnectionManager manager, PlatformOptions platform) =>
         {
             var project = ProjectStore.NormalizeCode(context.Request.Query["project"]);
-            return manager.Get(project, id) is { } connection ? Results.Ok(ShapeForMode(connection, platform)) : Missing();
+            return manager.Get(project, id, includeRawBytes: platform.IsWorkbench) is { } connection
+                ? Results.Ok(connection) : Missing();
         });
 
         // 点位按设备 + 读取块标识定位,同名信号出现在多个块时也不会相互覆盖。
         diagnostics.MapGet("/devices/{id}/tags", (string id, HttpContext context, S7ConnectionManager manager) =>
         {
-            var device = manager.Get(ProjectStore.NormalizeCode(context.Request.Query["project"]), id);
+            var device = manager.Get(ProjectStore.NormalizeCode(context.Request.Query["project"]), id, includeRawBytes: false);
             if (device is null) return Missing();
             return Results.Ok(new
             {
@@ -51,10 +52,12 @@ public static class S7Endpoints
 
         // 运维操作:启停轮询。Runtime 下保留,供运维恢复/隔离单台设备。
         var ops = endpoints.MapGroup("/api/s7/devices").RequireAuthorization(PlatformPolicies.OpsConnect);
-        ops.MapPost("/{id}/connect", (string id, HttpContext context, S7ConnectionManager manager) =>
-            ConnectResult(manager, ProjectStore.NormalizeCode(context.Request.Query["project"]), id, connect: true));
-        ops.MapPost("/{id}/disconnect", (string id, HttpContext context, S7ConnectionManager manager) =>
-            ConnectResult(manager, ProjectStore.NormalizeCode(context.Request.Query["project"]), id, connect: false));
+        ops.MapPost("/{id}/connect", (string id, HttpContext context, S7ConnectionManager manager, PlatformOptions platform) =>
+            ConnectResult(manager, ProjectStore.NormalizeCode(context.Request.Query["project"]), id, connect: true,
+                includeRawBytes: platform.IsWorkbench));
+        ops.MapPost("/{id}/disconnect", (string id, HttpContext context, S7ConnectionManager manager, PlatformOptions platform) =>
+            ConnectResult(manager, ProjectStore.NormalizeCode(context.Request.Query["project"]), id, connect: false,
+                includeRawBytes: platform.IsWorkbench));
 
         // 配置变更:仅开发工作台(Workbench 模式 + manage:connections 权限双重门禁),
         // 生产环境整组 404,连接配置在 Runtime 下不可被接口改动。
@@ -75,23 +78,14 @@ public static class S7Endpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ConnectResult(S7ConnectionManager manager, string project, string id, bool connect)
+    private static async Task<IResult> ConnectResult(S7ConnectionManager manager, string project, string id,
+        bool connect, bool includeRawBytes)
     {
         var connection = connect
-            ? await manager.ConnectAsync(project, id)
-            : await manager.DisconnectAsync(project, id);
+            ? await manager.ConnectAsync(project, id, includeRawBytes)
+            : await manager.DisconnectAsync(project, id, includeRawBytes);
         return connection is not null ? Results.Ok(connection) : Missing();
     }
-
-    // 原始字节(RawBase64)是调试设施,仅 Workbench 模式下随快照返回;
-    // Runtime 下剥掉,保持生产接口只暴露解码后的点位与状态。
-    private static ConnectionSnapshot ShapeForMode(ConnectionSnapshot device, PlatformOptions platform) =>
-        platform.IsWorkbench
-            ? device
-            : device with
-            {
-                Blocks = device.Blocks.Select(block => block with { RawBase64 = null }).ToArray()
-            };
 
     private static IResult Missing(string detail = "设备配置不存在。") => Results.NotFound(new { detail });
 }

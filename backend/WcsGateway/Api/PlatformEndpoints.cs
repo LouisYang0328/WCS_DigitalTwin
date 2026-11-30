@@ -83,7 +83,7 @@ public static class PlatformEndpoints
             Results.Ok(manager.List(ProjectStore.NormalizeCode(context.Request.Query["project"]))
                 .Select(ToTelemetrySummary)));
         telemetry.MapGet("/devices/{id}", (string id, HttpContext context, S7ConnectionManager manager) =>
-            manager.Get(ProjectStore.NormalizeCode(context.Request.Query["project"]), id) is { } device
+            manager.Get(ProjectStore.NormalizeCode(context.Request.Query["project"]), id, includeRawBytes: false) is { } device
                 ? Results.Ok(ToTelemetryDetail(device)) : Missing("设备不存在。"));
         return endpoints;
     }

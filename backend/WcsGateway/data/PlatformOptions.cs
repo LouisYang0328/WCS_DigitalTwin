@@ -58,7 +58,7 @@ public sealed class SecurityOptions
     public string CookieName { get; set; } = "wcs_session";
     public int SessionHours { get; set; } = 12;
     public bool SecureCookie { get; set; }
-    public string BootstrapAdminPassword { get; set; } = "0000";
+    public string BootstrapAdminPassword { get; set; } = "";
 }
 
 public static class PlatformModes

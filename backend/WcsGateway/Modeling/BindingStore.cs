@@ -47,10 +47,16 @@ public sealed class BindingStore(PlatformDatabase database)
         CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
+        return await GetAsync(connection, project, sceneId, objectId, cancellationToken);
+    }
+
+    private static async Task<ObjectBinding?> GetAsync(MySqlConnection connection, string project,
+        string sceneId, string objectId, CancellationToken cancellationToken, MySqlTransaction? transaction = null)
+    {
         await using var command = new MySqlCommand($"""
             SELECT {Columns} FROM model_bindings
             WHERE project_code = @project AND scene_id = @scene AND object_id = @object LIMIT 1
-            """, connection);
+            """, connection, transaction);
         command.Parameters.AddWithValue("@project", project);
         command.Parameters.AddWithValue("@scene", sceneId);
         command.Parameters.AddWithValue("@object", objectId);
@@ -79,48 +85,77 @@ public sealed class BindingStore(PlatformDatabase database)
         var drawingNo = Trim(request.SourceDrawingNo, 32);
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        // 先查业务编号是否已被别的对象占用：唯一键报错信息对用户没有意义，这里给出可读结论。
-        await using (var duplicate = new MySqlCommand("""
-            SELECT object_id FROM model_bindings
-            WHERE project_code = @project AND scene_id = @scene AND business_code = @code AND object_id <> @object
-            LIMIT 1
-            """, connection))
+        const int maxAttempts = 3;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            duplicate.Parameters.AddWithValue("@project", project);
-            duplicate.Parameters.AddWithValue("@scene", sceneId);
-            duplicate.Parameters.AddWithValue("@code", businessCode);
-            duplicate.Parameters.AddWithValue("@object", objectId);
-            if (await duplicate.ExecuteScalarAsync(cancellationToken) is { } owner)
-                throw new ArgumentException($"业务编号 {businessCode} 已绑定到对象 {owner}。");
+            try
+            {
+                return await SaveBindingAsync();
+            }
+            catch (MySqlException error) when (error.Number == 1062)
+            {
+                // 已释放失败的事务，在新快照中查找业务编号的实际占用者。
+                await using var duplicate = new MySqlCommand("""
+                    SELECT object_id FROM model_bindings
+                    WHERE project_code = @project AND scene_id = @scene AND business_code = @code AND object_id <> @object
+                    LIMIT 1
+                    """, connection);
+                duplicate.Parameters.AddWithValue("@project", project);
+                duplicate.Parameters.AddWithValue("@scene", sceneId);
+                duplicate.Parameters.AddWithValue("@code", businessCode);
+                duplicate.Parameters.AddWithValue("@object", objectId);
+                if (await duplicate.ExecuteScalarAsync(cancellationToken) is string owner)
+                    throw new ArgumentException($"业务编号 {businessCode} 已绑定到对象 {owner}。");
+                // 同一对象被并发创建时，下次 UPDATE 即可保存。
+            }
+            catch (MySqlException error) when (error.Number == 1213)
+            {
+                // 对象和业务编号索引可能以不同顺序加锁，重试已回滚的事务。
+            }
         }
+        throw new ArgumentException("设备绑定刚被其他操作修改，请刷新后重试。");
 
-        await using var command = new MySqlCommand("""
-            INSERT INTO model_bindings
-            (id, project_code, scene_id, object_id, business_code, gateway_id, protocol,
-             source_drawing_no, calibration_id, status, notes, revision, updated_by, created_at, updated_at)
-            VALUES (@id, @project, @scene, @object, @code, @gateway, @protocol,
-                    @drawing, @calibration, @status, @notes, 1, @actor, @now, @now)
-            ON DUPLICATE KEY UPDATE
-                business_code = VALUES(business_code), gateway_id = VALUES(gateway_id),
-                protocol = VALUES(protocol), source_drawing_no = VALUES(source_drawing_no),
-                calibration_id = VALUES(calibration_id), status = VALUES(status), notes = VALUES(notes),
-                revision = revision + 1, updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)
-            """, connection);
-        command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
-        command.Parameters.AddWithValue("@project", project);
-        command.Parameters.AddWithValue("@scene", sceneId);
-        command.Parameters.AddWithValue("@object", objectId);
-        command.Parameters.AddWithValue("@code", businessCode);
-        command.Parameters.AddWithValue("@gateway", gatewayId ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("@protocol", protocol);
-        command.Parameters.AddWithValue("@drawing", drawingNo ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("@calibration", calibrationId ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("@status", status);
-        command.Parameters.AddWithValue("@notes", notes);
-        command.Parameters.AddWithValue("@actor", actor);
-        command.Parameters.AddWithValue("@now", DateTime.UtcNow);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-        return (await GetAsync(project, sceneId, objectId, cancellationToken))!;
+        async Task<ObjectBinding> SaveBindingAsync()
+        {
+            await using var transaction = await connection.BeginTransactionAsync(
+                System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+            // 只更新匹配对象键的行，业务编号冲突交给唯一约束拒绝。
+            await using var command = new MySqlCommand("""
+                UPDATE model_bindings
+                SET business_code = @code, gateway_id = @gateway, protocol = @protocol,
+                    source_drawing_no = @drawing, calibration_id = @calibration, status = @status,
+                    notes = @notes, revision = revision + 1, updated_by = @actor, updated_at = @now
+                WHERE project_code = @project AND scene_id = @scene AND object_id = @object
+                """, connection, transaction);
+            command.Parameters.AddWithValue("@project", project);
+            command.Parameters.AddWithValue("@scene", sceneId);
+            command.Parameters.AddWithValue("@object", objectId);
+            command.Parameters.AddWithValue("@code", businessCode);
+            command.Parameters.AddWithValue("@gateway", gatewayId ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@protocol", protocol);
+            command.Parameters.AddWithValue("@drawing", drawingNo ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@calibration", calibrationId ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("@status", status);
+            command.Parameters.AddWithValue("@notes", notes);
+            command.Parameters.AddWithValue("@actor", actor);
+            command.Parameters.AddWithValue("@now", DateTime.UtcNow);
+            if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+            {
+                command.CommandText = """
+                    INSERT INTO model_bindings
+                    (id, project_code, scene_id, object_id, business_code, gateway_id, protocol,
+                     source_drawing_no, calibration_id, status, notes, revision, updated_by, created_at, updated_at)
+                    VALUES (@id, @project, @scene, @object, @code, @gateway, @protocol,
+                            @drawing, @calibration, @status, @notes, 1, @actor, @now, @now)
+                    """;
+                command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("D"));
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+            var binding = await GetAsync(connection, project, sceneId, objectId, cancellationToken, transaction)
+                ?? throw new InvalidOperationException("无法读回已保存的设备绑定。");
+            await transaction.CommitAsync(cancellationToken);
+            return binding;
+        }
     }
 
     public async Task<bool> DeleteAsync(string project, string sceneId, string objectId,

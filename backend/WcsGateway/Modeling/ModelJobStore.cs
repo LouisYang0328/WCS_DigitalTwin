@@ -43,27 +43,30 @@ public sealed class ModelJobStore(PlatformDatabase database, ModelingOptions opt
         command.Parameters.AddWithValue("@actor", actor);
         command.Parameters.AddWithValue("@now", DateTime.UtcNow);
         await command.ExecuteNonQueryAsync(cancellationToken);
-        return (await GetAsync(project, id, cancellationToken))!;
+        return (await ReadJobAsync(connection, id, project, cancellationToken))!;
     }
 
     public async Task<ModelJob?> GetAsync(string project, string id, CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            $"SELECT {Columns} FROM model_jobs WHERE project_code = @project AND id = @id LIMIT 1", connection);
-        command.Parameters.AddWithValue("@project", project);
-        command.Parameters.AddWithValue("@id", id);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? Read(reader) : null;
+        return await ReadJobAsync(connection, id, project, cancellationToken);
     }
 
     /// <summary>Worker 只带作业 ID 回来,按 ID 反查(归属项目仍有服务端核对)。</summary>
     public async Task<ModelJob?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
+        return await ReadJobAsync(connection, id, null, cancellationToken);
+    }
+
+    private static async Task<ModelJob?> ReadJobAsync(MySqlConnection connection, string id, string? project,
+        CancellationToken cancellationToken, MySqlTransaction? transaction = null)
+    {
+        var projectFilter = project is null ? "" : " AND project_code = @project";
         await using var command = new MySqlCommand(
-            $"SELECT {Columns} FROM model_jobs WHERE id = @id LIMIT 1", connection);
+            $"SELECT {Columns} FROM model_jobs WHERE id = @id{projectFilter} LIMIT 1", connection, transaction);
         command.Parameters.AddWithValue("@id", id);
+        if (project is not null) command.Parameters.AddWithValue("@project", project);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? Read(reader) : null;
     }
@@ -99,10 +102,9 @@ public sealed class ModelJobStore(PlatformDatabase database, ModelingOptions opt
             command.Parameters.AddWithValue("@project", project);
             command.Parameters.AddWithValue("@id", id);
             command.Parameters.AddWithValue("@now", DateTime.UtcNow);
-            if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
-                return await GetAsync(project, id, cancellationToken); // 终态:原样返回,不报错
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
-        return await GetAsync(project, id, cancellationToken);
+        return await ReadJobAsync(connection, id, project, cancellationToken);
     }
 
     /// <summary>续租:长任务必须定期心跳,否则租约过期会被重新领取。</summary>
@@ -162,14 +164,9 @@ public sealed class ModelJobStore(PlatformDatabase database, ModelingOptions opt
             update.Parameters.AddWithValue("@id", id);
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
-        string project;
-        await using (var lookup = new MySqlCommand("SELECT project_code FROM model_jobs WHERE id = @id", connection, transaction))
-        {
-            lookup.Parameters.AddWithValue("@id", id);
-            project = (string)(await lookup.ExecuteScalarAsync(cancellationToken))!;
-        }
+        var claimed = await ReadJobAsync(connection, id, null, cancellationToken, transaction);
         await transaction.CommitAsync(cancellationToken);
-        return await GetAsync(project, id, cancellationToken);
+        return claimed;
     }
 
     /// <summary>
@@ -184,31 +181,32 @@ public sealed class ModelJobStore(PlatformDatabase database, ModelingOptions opt
         worker = (worker ?? "").Trim();
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        string? project;
-        string? currentStatus;
-        bool cancelRequested;
-        string? currentWorker;
+        string? currentStatus = null;
+        bool cancelRequested = false;
+        string? currentWorker = null;
         await using (var select = new MySqlCommand("""
-            SELECT project_code, status, cancel_requested, worker FROM model_jobs WHERE id = @id FOR UPDATE
+            SELECT status, cancel_requested, worker FROM model_jobs WHERE id = @id FOR UPDATE
             """, connection, transaction))
         {
             select.Parameters.AddWithValue("@id", id);
             await using var reader = await select.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken))
+            if (await reader.ReadAsync(cancellationToken))
             {
-                await transaction.RollbackAsync(cancellationToken);
-                return new ModelJobCompletion(false, "", false, "作业不存在。");
+                currentStatus = reader.GetString("status");
+                cancelRequested = reader.GetBoolean("cancel_requested") || currentStatus == ModelJobStatus.CancelRequested;
+                currentWorker = reader.IsDBNull(reader.GetOrdinal("worker")) ? null : reader.GetString("worker");
             }
-            project = reader.GetString("project_code");
-            currentStatus = reader.GetString("status");
-            cancelRequested = reader.GetBoolean("cancel_requested") || reader.GetString("status") == ModelJobStatus.CancelRequested;
-            currentWorker = reader.GetString("worker");
+        }
+        if (currentStatus is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new ModelJobCompletion(false, "", false, "作业不存在。");
         }
         if (!string.Equals(currentWorker, worker, StringComparison.Ordinal) ||
             currentStatus is not (ModelJobStatus.Running or ModelJobStatus.CancelRequested))
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new ModelJobCompletion(false, currentStatus ?? "", false, "作业不在当前 worker 的执行期。");
+            return new ModelJobCompletion(false, currentStatus, false, "作业不在当前 worker 的执行期。");
         }
         var finalStatus = cancelRequested ? ModelJobStatus.Cancelled : status;
         await using (var update = new MySqlCommand("""

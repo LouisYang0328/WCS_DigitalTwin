@@ -16,6 +16,8 @@ public sealed class AiProjectConfigRecord
     public string? Provider { get; set; }
     public string? Endpoint { get; set; }
     public string? ApiKey { get; set; }
+    // 绑定保存密钥时的有效网址；旧项目文件可缺省此字段。
+    public string? ApiKeyEndpoint { get; set; }
     public string? Model { get; set; }
     public string? VisionModel { get; set; }
     public bool? SupportsVision { get; set; }
@@ -26,7 +28,7 @@ public sealed class AiProjectConfigRecord
     public string? LogDirectory { get; set; }
 }
 
-/// <summary>前端保存请求：ApiKey 留空 = 保留原值，ClearApiKey = 清除；其余空串 = 恢复全局默认。</summary>
+/// <summary>前端保存请求：网址不变时 ApiKey 留空会保留原值，ClearApiKey 显式清除。</summary>
 public sealed class AiProjectConfigRequest
 {
     public bool? Enabled { get; set; }
@@ -106,7 +108,7 @@ public sealed class AiProjectConfigStore(string projectsRoot, AiOptions globalOp
         var code = ProjectStore.NormalizeCode(project);
         ValidateRequest(request);
         var existing = await GetAsync(code, cancellationToken) ?? new AiProjectConfigRecord();
-        var next = BuildRecord(existing, request);
+        var next = BuildRecord(globalOptions, existing, request);
 
         // 合并后按同一套规则校验，非法配置不允许落盘。
         Merge(globalOptions, next).Validate();
@@ -127,8 +129,8 @@ public sealed class AiProjectConfigStore(string projectsRoot, AiOptions globalOp
          request.TimeoutSeconds.HasValue || request.MaxImageBytes.HasValue ||
          !string.IsNullOrWhiteSpace(request.ApiKey) || request.ClearApiKey);
 
-    /// <summary>请求叠加到已保存记录：留空保留、空串网址/模型恢复全局默认、Key 三态。保存与试连共用。</summary>
-    public static AiProjectConfigRecord BuildRecord(AiProjectConfigRecord existing, AiProjectConfigRequest request)
+    /// <summary>合并保存或试连草稿；仅在服务商网址不变时自动保留密钥。</summary>
+    internal static AiProjectConfigRecord BuildRecord(AiOptions global, AiProjectConfigRecord existing, AiProjectConfigRequest request)
     {
         var next = new AiProjectConfigRecord
         {
@@ -144,9 +146,26 @@ public sealed class AiProjectConfigStore(string projectsRoot, AiOptions globalOp
             // 空串 = 恢复默认目录；null（请求未带该字段）= 保留原值。
             LogDirectory = Optional(request.LogDirectory) is { } custom ? NormalizeLogDirectory(custom) : existing.LogDirectory
         };
-        if (request.ClearApiKey) next.ApiKey = "";
-        else if (!string.IsNullOrWhiteSpace(request.ApiKey)) next.ApiKey = request.ApiKey.Trim();
-        else next.ApiKey = existing.ApiKey;
+        var existingEndpoint = existing.Endpoint ?? global.Endpoint;
+        var targetEndpoint = next.Endpoint ?? global.Endpoint;
+        if (request.ClearApiKey)
+        {
+            next.ApiKey = "";
+        }
+        else if (!string.IsNullOrWhiteSpace(request.ApiKey))
+        {
+            next.ApiKey = request.ApiKey.Trim();
+            next.ApiKeyEndpoint = targetEndpoint;
+        }
+        else
+        {
+            if (!IsSameEndpoint(existingEndpoint, targetEndpoint) && Merge(global, existing).HasKey)
+                throw new ArgumentException("服务商网址已变更，请重新填写 API Key 或显式清除原密钥。");
+
+            next.ApiKey = existing.ApiKey;
+            if (!string.IsNullOrWhiteSpace(next.ApiKey))
+                next.ApiKeyEndpoint = existing.ApiKeyEndpoint ?? existingEndpoint;
+        }
         // 首次填入 Key 时自动启用，避免"填了 Key 却还是离线启发式"的困惑。
         if (next.Enabled is null && !string.IsNullOrEmpty(next.ApiKey)) next.Enabled = true;
         return next;
@@ -215,7 +234,15 @@ public sealed class AiProjectConfigStore(string projectsRoot, AiOptions globalOp
         if (record.Enabled.HasValue) options.Enabled = record.Enabled.Value;
         if (record.Provider is not null) options.Provider = record.Provider;
         if (record.Endpoint is not null) options.Endpoint = record.Endpoint;
-        if (record.ApiKey is not null) options.ApiKey = record.ApiKey;
+        if (record.ApiKey is not null)
+        {
+            var keyEndpoint = record.ApiKeyEndpoint ?? record.Endpoint ?? global.Endpoint;
+            options.ApiKey = IsSameEndpoint(keyEndpoint, options.Endpoint) ? record.ApiKey : "";
+        }
+        else if (!IsSameEndpoint(global.Endpoint, options.Endpoint))
+        {
+            options.ApiKey = "";
+        }
         if (record.Model is not null) options.Model = record.Model;
         if (record.VisionModel is not null) options.VisionModel = record.VisionModel;
         if (record.SupportsVision.HasValue) options.SupportsVision = record.SupportsVision.Value;
@@ -224,6 +251,15 @@ public sealed class AiProjectConfigStore(string projectsRoot, AiOptions globalOp
         if (record.MaxImageBytes.HasValue) options.MaxImageBytes = record.MaxImageBytes.Value;
         return options;
     }
+
+    private static bool IsSameEndpoint(string expected, string actual) =>
+        Uri.TryCreate(expected, UriKind.Absolute, out var left) &&
+        Uri.TryCreate(actual, UriKind.Absolute, out var right) &&
+        left.Scheme == right.Scheme &&
+        string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+        left.Port == right.Port &&
+        left.UserInfo == right.UserInfo &&
+        left.PathAndQuery == right.PathAndQuery;
 
     private static string? Optional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -276,7 +312,7 @@ public sealed class AiProviderFactory(AiOptions global, AiProjectConfigStore sto
     {
         AiProjectConfigStore.ValidateRequest(draft);
         var existing = await store.GetAsync(project, cancellationToken) ?? new AiProjectConfigRecord();
-        var options = AiProjectConfigStore.Merge(global, AiProjectConfigStore.BuildRecord(existing, draft));
+        var options = AiProjectConfigStore.Merge(global, AiProjectConfigStore.BuildRecord(global, existing, draft));
         options.Validate();
         if (!options.IsLive) return new AiRuntime(options, new HeuristicProposalProvider(options), null);
         var chat = CreateChatClient(options);

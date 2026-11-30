@@ -37,8 +37,9 @@ public sealed class S7ConnectionManager : IHostedService
         .Select(session => session.Snapshot(includeBlockData: false))
         .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
 
-    public ConnectionSnapshot? Get(string project, string id) =>
-        EnsureProject(project).TryGetValue(id, out var session) ? session.Snapshot() : null;
+    public ConnectionSnapshot? Get(string project, string id, bool includeRawBytes = true) =>
+        EnsureProject(project).TryGetValue(id, out var session)
+            ? session.Snapshot(includeRawBytes: includeRawBytes) : null;
 
     public async Task<ConnectionSnapshot> CreateAsync(string project, ConnectionRequest request)
     {
@@ -65,42 +66,43 @@ public sealed class S7ConnectionManager : IHostedService
         try
         {
             if (!sessions.TryGetValue(id, out var previous)) return null;
-            var config = ConnectionRequestValidator.Validate(request, _profiles, id) with { Enabled = previous.Config.Enabled };
-            EnsureEndpointAvailable(sessions, config, id);
+            var deviceId = previous.Config.Id;
+            var config = ConnectionRequestValidator.Validate(request, _profiles, deviceId) with { Enabled = previous.Config.Enabled };
+            EnsureEndpointAvailable(sessions, config, deviceId);
             var session = NewSession(config);
-            _stores.For(project).Save(Configs(sessions).Where(item => item.Id != id).Append(config));
+            _stores.For(project).Save(Configs(sessions).Where(item => item.Id != deviceId).Append(config));
             await previous.StopAsync();
-            sessions[id] = session;
+            sessions[deviceId] = session;
             if (config.Enabled) session.Start();
             return session.Snapshot();
         }
         finally { _mutations.Release(); }
     }
 
-    public async Task<ConnectionSnapshot?> ConnectAsync(string project, string id)
+    public async Task<ConnectionSnapshot?> ConnectAsync(string project, string id, bool includeRawBytes = true)
     {
         var sessions = EnsureProject(project);
         await _mutations.WaitAsync();
         try
         {
             if (!sessions.TryGetValue(id, out var session)) return null;
-            SaveEnabled(project, sessions, id, true);
+            SaveEnabled(project, sessions, session.Config.Id, true);
             session.Start();
-            return session.Snapshot();
+            return session.Snapshot(includeRawBytes: includeRawBytes);
         }
         finally { _mutations.Release(); }
     }
 
-    public async Task<ConnectionSnapshot?> DisconnectAsync(string project, string id)
+    public async Task<ConnectionSnapshot?> DisconnectAsync(string project, string id, bool includeRawBytes = true)
     {
         var sessions = EnsureProject(project);
         await _mutations.WaitAsync();
         try
         {
             if (!sessions.TryGetValue(id, out var session)) return null;
-            SaveEnabled(project, sessions, id, false);
+            SaveEnabled(project, sessions, session.Config.Id, false);
             await session.StopAsync();
-            return session.Snapshot();
+            return session.Snapshot(includeRawBytes: includeRawBytes);
         }
         finally { _mutations.Release(); }
     }
@@ -112,9 +114,10 @@ public sealed class S7ConnectionManager : IHostedService
         try
         {
             if (!sessions.TryGetValue(id, out var session)) return false;
-            _stores.For(project).Save(Configs(sessions).Where(item => item.Id != id));
+            var deviceId = session.Config.Id;
+            _stores.For(project).Save(Configs(sessions).Where(item => item.Id != deviceId));
             await session.StopAsync();
-            sessions.TryRemove(id, out _);
+            sessions.TryRemove(deviceId, out _);
             return true;
         }
         finally { _mutations.Release(); }

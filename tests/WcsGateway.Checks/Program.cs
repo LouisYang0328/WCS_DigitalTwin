@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
+using MySqlConnector;
 using WcsGateway.Configuration;
 using WcsGateway.Data;
 using WcsGateway.Modeling;
@@ -363,8 +364,8 @@ try
     Equal(3306, catalogProbe.Port, "Catalog probe uses default port");
     var catalogKeep = IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
     {
-        Type = "sqlserver", Host = "192.0.2.31", Username = "sa"
-    }, keepPassword: mysql.Password);
+        Type = "mysql", Host = "192.0.2.30", Username = "wcs_app"
+    }, mysql);
     Equal("secret", catalogKeep.Password, "Catalog probe keeps stored password");
     Throws<ArgumentException>(() => IntegrationRequestValidator.ValidateCatalog(new IntegrationRequest
     {
@@ -386,10 +387,10 @@ try
     Equal(true, summary.HasPassword, "Summary exposes password presence only");
     Equal("MySQL", summary.TypeLabel, "Summary type label");
 
-    var keepPassword = IntegrationRequestValidator.Validate(new IntegrationRequest
+    var keepPassword = IntegrationRequestValidator.ValidateUpdate(new IntegrationRequest
     {
         Name = "WCS 业务库", Type = "mysql", Host = "192.0.2.30", Database = "wcs", Username = "wcs_app"
-    }, "it-check-1", keepPassword: mysql.Password);
+    }, mysql);
     Equal("secret", keepPassword.Password, "Blank update keeps stored password");
     Throws<ArgumentException>(() => IntegrationRequestValidator.Validate(new IntegrationRequest
     {
@@ -1000,6 +1001,36 @@ Console.WriteLine("PASS: AI config is vendor-neutral; JS patch gate enforces bas
 Console.WriteLine("PASS: per-project AI config masks keys, merges safely and offline Q&A cites real counts.");
 Console.WriteLine("PASS: connectivity test accepts unsaved draft keys without persisting; vendor catalog feeds model dropdowns.");
 Console.WriteLine("PASS: conversation log is plain txt cut over daily, exposes only the latest entry and falls back when the custom folder is unwritable.");
+
+await CredentialBindingChecks.RunAsync();
+
+// 数据库并发回归仅指向显式提供的本机全新测试库。
+if (Environment.GetEnvironmentVariable("WCS_TEST_P1_DB") is { Length: > 0 } p1Database)
+{
+    if (!System.Text.RegularExpressions.Regex.IsMatch(p1Database, "^wcs_p1_[a-f0-9]{12}$"))
+        throw new InvalidOperationException("WCS_TEST_P1_DB 必须使用 wcs_p1_ 加 12 位十六进制随机后缀。");
+    var options = new MySqlOptions
+    {
+        Host = "127.0.0.1",
+        Port = int.Parse(Environment.GetEnvironmentVariable("MySql__Port") ?? "3306"),
+        Database = p1Database,
+        UserId = Environment.GetEnvironmentVariable("MySql__UserId") ?? throw new InvalidOperationException("缺少测试库用户。"),
+        Password = Environment.GetEnvironmentVariable("MySql__Password") ?? "",
+        PoolMax = 8
+    };
+    await using (var connection = new MySqlConnection(options.BuildConnectionString(includeDatabase: false)))
+    {
+        await connection.OpenAsync();
+        await using var command = new MySqlCommand(
+            "SELECT 1 FROM information_schema.schemata WHERE schema_name = @name", connection);
+        command.Parameters.AddWithValue("@name", p1Database);
+        if (await command.ExecuteScalarAsync() is not null)
+            throw new InvalidOperationException("P1 回归只允许使用全新的空数据库。");
+    }
+    var database = await AdminTransactionChecks.RunAsync(options);
+    await ProjectBindingChecks.RunAsync(database, root);
+    await SceneTransactionChecks.RunAsync(database, root);
+}
 
 static void Equal<T>(T expected, T actual, string label)
 {

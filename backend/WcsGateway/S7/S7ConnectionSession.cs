@@ -84,7 +84,7 @@ public sealed class S7ConnectionSession
             _state = "offline";
     }
 
-    public ConnectionSnapshot Snapshot(bool includeBlockData = true)
+    public ConnectionSnapshot Snapshot(bool includeBlockData = true, bool includeRawBytes = true)
     {
         lock (_sync)
         {
@@ -122,7 +122,8 @@ public sealed class S7ConnectionSession
                     HasData = runtime.LastReadAt is not null,
                     Quality = quality,
                     IsStale = runtime.LastReadAt is not null && quality != "good",
-                    RawBase64 = includeBlockData && runtime.Bytes is not null ? Convert.ToBase64String(runtime.Bytes) : null,
+                    RawBase64 = includeBlockData && includeRawBytes && runtime.Bytes is not null
+                        ? Convert.ToBase64String(runtime.Bytes) : null,
                     Tags = includeBlockData ? runtime.Tags : Array.Empty<TagValue>()
                 };
             }).ToArray();
@@ -181,8 +182,9 @@ public sealed class S7ConnectionSession
                         ? "连接或读取超时，请检查网络、端口及 PLC 访问设置。"
                         : ex.Message;
                 }
-        if (failures == 1 || failures % 10 == 0)
-            _logger.LogWarning("{Protocol} connection failed ({Failures}): {Name}: {Message}", failures, Config.Protocol, Config.Name, ex.Message);
+                if (failures == 1 || failures % 10 == 0)
+                    _logger.LogWarning("{Protocol} connection failed ({Failures}): {Name}: {Message}",
+                        Config.Protocol, failures, Config.Name, ex.Message);
                 try { await Task.Delay(_options.RetryDelay(failures), stoppingToken); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             }
